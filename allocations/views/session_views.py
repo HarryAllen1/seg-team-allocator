@@ -7,6 +7,9 @@ from django.views.decorators.http import require_POST
 
 from allocations.forms import LogInForm
 
+from django.db.models import Avg
+from allocations.models import Team, User
+
 
 def home(request):
     """Show the home page, or the dashboard if the user is logged in."""
@@ -40,3 +43,17 @@ def log_out(request):
 def dashboard(request):
     """Show the page users see after logging in."""
     return render(request, 'dashboard.html')
+
+
+@login_required
+def dashboard(request):
+    """Show the dashboard with a few summary statistics."""
+    students = User.objects.filter(is_staff=False, is_superuser=False)
+
+    context = {
+        'student_count': students.count(),
+        'average_c_score': students.aggregate(avg=Avg('c_score'))['avg'],
+        'missing_c_score': students.filter(c_score__isnull=True).count(),
+        'team_count': Team.objects.count(),
+    }
+    return render(request, 'dashboard.html', context)

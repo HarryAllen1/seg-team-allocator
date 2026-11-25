@@ -10,16 +10,16 @@
     again. Nothing has been changed.
   </div>
   <table class="table table-sm table-bordered mb-3">
-    <thead class="table-light">
+    <thead>
       <tr>
-        <th scope="col" style="width: 6rem;">Row</th>
-        <th scope="col" style="width: 10rem;">Column</th>
+        <th scope="col">Row</th>
+        <th scope="col">Column</th>
         <th scope="col">Problem</th>
       </tr>
     </thead>
     <tbody>
       {% for issue in result.errors|slice:':100' %}
-        <tr class="table-danger">
+        <tr>
           <td>{{ issue.row|default_if_none:'File' }}</td>
           <td>{{ issue.column|default_if_none:'' }}</td>
           <td>{{ issue.message }}</td>
@@ -28,7 +28,7 @@
     </tbody>
   </table>
   {% if result.errors|length > max_shown %}
-    <p class="text-muted">Showing the first {{ max_shown }} of {{ result.errors|length }} problems.</p>
+    <p class="text-body-secondary">Showing the first {{ max_shown }} of {{ result.errors|length }} problems.</p>
   {% endif %}
   {% if result.warnings %}
     <div class="alert alert-warning" role="alert">
@@ -42,7 +42,7 @@
   {% endif %}
 {% endif %}
 
-<form method="post" enctype="multipart/form-data" class="card card-body mb-3">
+<form method="post" enctype="multipart/form-data" class="card card-body bg-body-secondary mb-3">
   {% csrf_token %}
   {% for error in form.non_field_errors %}
     <div class="alert alert-danger">{{ error }}</div>
@@ -60,7 +60,7 @@
     <a class="btn btn-link" href="{% url 'dashboard' %}">Back to dashboard</a>
   </div>
 </form>
-<p class="text-muted small">
+<p class="text-body-secondary small">
   Each student is matched on email address: new students are added and students already in the system are updated.
   Nobody who is missing from the file is removed.
 </p>

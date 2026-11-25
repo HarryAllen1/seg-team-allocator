@@ -4,9 +4,11 @@ from django.test import TestCase
 from django.urls import reverse
 
 from allocations.forms import LogInForm
+from allocations.models import Team
 from allocations.tests.helpers import (
     PASSWORD,
     create_user,
+    create_superuser,
     log_in_url_for,
     logged_in_user_id,
 )
@@ -172,3 +174,68 @@ class DashboardViewTestCase(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, 'Welcome, John')
         self.assertContains(response, 'johndoe')
+
+
+class DashboardStatisticsTestCase(TestCase):
+    """Tests of the statistics shown on the dashboard."""
+
+    def setUp(self):
+        self.url = reverse('dashboard')
+        # johndoe is a student with no c-score.
+        self.user = create_user()
+        self.client.force_login(self.user)
+
+    def stat(self, name):
+        """Return one of the statistics passed to the dashboard template."""
+        return self.client.get(self.url).context[name]
+
+    def give_c_score(self, user, score):
+        user.c_score = score
+        user.save()
+
+    def test_counts_students(self):
+        create_user(username='alice')
+        create_user(username='bob')
+        self.assertEqual(self.stat('student_count'), 3)
+
+    def test_superuser_is_not_counted_as_a_student(self):
+        create_superuser()
+        self.assertEqual(self.stat('student_count'), 1)
+
+    def test_staff_user_is_not_counted_as_a_student(self):
+        staff = create_user(username='staff')
+        staff.is_staff = True
+        staff.save()
+        self.assertEqual(self.stat('student_count'), 1)
+
+    def test_average_c_score(self):
+        alice = create_user(username='alice')
+        bob = create_user(username='bob')
+        self.give_c_score(alice, 60)
+        self.give_c_score(bob, 80)
+        self.assertEqual(self.stat('average_c_score'), 70)
+
+    def test_average_c_score_ignores_students_without_one(self):
+        alice = create_user(username='alice')
+        self.give_c_score(alice, 60)
+        self.assertEqual(self.stat('average_c_score'), 60)
+
+    def test_average_c_score_is_none_when_nobody_has_one(self):
+        self.assertIsNone(self.stat('average_c_score'))
+
+    def test_counts_students_missing_a_c_score(self):
+        alice = create_user(username='alice')
+        create_user(username='bob')
+        self.give_c_score(alice, 60)
+        # johndoe and bob have no c-score.
+        self.assertEqual(self.stat('missing_c_score'), 2)
+
+    def test_counts_teams(self):
+        Team.objects.create(name='Team A')
+        Team.objects.create(name='Team B')
+        self.assertEqual(self.stat('team_count'), 2)
+
+    def test_dashboard_shows_the_student_count(self):
+        create_user(username='alice')
+        response = self.client.get(self.url)
+        self.assertContains(response, '<p class="display-6 mb-0">2</p>', html=True)
