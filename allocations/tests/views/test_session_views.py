@@ -30,6 +30,10 @@ class HomeViewTestCase(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, f'href="{reverse("log_in")}"')
 
+    def test_home_links_to_registration(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, f'href="{reverse("register")}"')
+
     def test_home_redirects_logged_in_user_to_dashboard(self):
         self.client.force_login(create_user())
         response = self.client.get(self.url)
@@ -172,3 +176,10 @@ class DashboardViewTestCase(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, 'Welcome, John')
         self.assertContains(response, 'johndoe')
+
+    def test_dashboard_hides_admin_tools_from_student(self):
+        self.client.force_login(self.user)
+        response = self.client.get(self.url)
+
+        self.assertNotContains(response, reverse('upload_cohort'))
+        self.assertNotContains(response, reverse('export_allocation'))

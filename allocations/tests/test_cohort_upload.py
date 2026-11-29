@@ -43,7 +43,7 @@ class UploadCohortViewTests(TestCase):
         self.assertContains(self.client.get(self.url), 'Upload and validate')
 
     def test_normal_user_cannot_upload_or_modify_other_users(self):
-        student = create_user()
+        student = create_user('student')
         self.client.force_login(student)
         before = User.objects.count()
 

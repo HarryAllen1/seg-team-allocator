@@ -29,6 +29,7 @@ class RegistrationViewTestCase(TestCase):
         self.assertIsInstance(response.context['form'], StudentRegistrationForm)
 
     def test_successful_registration_creates_and_logs_in_student(self):
+        self.data['is_superuser'] = 'on'
         response = self.client.post(self.url, self.data)
 
         user = User.objects.get(username='student')
@@ -51,7 +52,10 @@ class RegistrationViewTestCase(TestCase):
         self.assertFalse(User.objects.filter(username='student').exists())
 
     def test_registration_rejects_duplicate_email_without_creating_user(self):
-        create_user('existing', 'Existing', 'Student')
+        User.objects.create_user(
+            'existing', password='Existing-password-123', first_name='Existing',
+            last_name='Student', email='sam@example.org',
+        )
 
         response = self.client.post(self.url, self.data)
 

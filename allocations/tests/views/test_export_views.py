@@ -57,3 +57,4 @@ class ExportAllocationViewTestCase(TestCase):
     def test_dashboard_links_to_the_export(self):
         response = self.client.get(reverse('dashboard'))
         self.assertContains(response, self.url)
+        self.assertContains(response, reverse('upload_cohort'))

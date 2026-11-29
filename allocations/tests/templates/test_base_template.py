@@ -67,6 +67,7 @@ class BaseTemplateTestCase(TestCase):
     def test_menu_when_logged_out(self):
         response = self.client.get(reverse('home'))
         self.assertContains(response, f'href="{reverse("log_in")}"')
+        self.assertContains(response, f'href="{reverse("register")}"')
         self.assertNotContains(response, f'href="{reverse("dashboard")}"')
         self.assertNotContains(response, f'href="{reverse("profile")}"')
         self.assertNotContains(response, f'href="{reverse("password")}"')
