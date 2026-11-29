@@ -3,7 +3,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from allocations.tests.helpers import create_user, log_in_url_for
+from allocations.tests.helpers import create_superuser, create_user, log_in_url_for
 from allocations.views.export_views import SAMPLE_DATA
 
 
@@ -12,7 +12,7 @@ class ExportAllocationViewTestCase(TestCase):
 
     def setUp(self):
         self.url = reverse('export_allocation')
-        self.user = create_user()
+        self.user = create_superuser()
         self.client.force_login(self.user)
 
     def get_lines(self):
@@ -27,9 +27,14 @@ class ExportAllocationViewTestCase(TestCase):
         response = self.client.get(self.url)
         self.assertRedirects(response, log_in_url_for(self.url))
 
-    def test_normal_user_can_download(self):
+    def test_superuser_can_download(self):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
+
+    def test_normal_user_cannot_download(self):
+        self.client.force_login(create_user())
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 403)
 
     def test_response_is_csv(self):
         response = self.client.get(self.url)

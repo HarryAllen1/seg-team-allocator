@@ -5,7 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
-from allocations.forms import LogInForm
+from allocations.forms import LogInForm, StudentRegistrationForm
 
 
 def home(request):
@@ -27,6 +27,21 @@ def log_in(request):
     else:
         form = LogInForm(request)
     return render(request, 'log_in.html', {'form': form})
+
+
+def register(request):
+    """Create a student account and sign the student in."""
+    if request.user.is_authenticated:
+        return redirect('dashboard')
+    if request.method == 'POST':
+        form = StudentRegistrationForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            login(request, user)
+            return redirect('dashboard')
+    else:
+        form = StudentRegistrationForm()
+    return render(request, 'register.html', {'form': form})
 
 
 @require_POST

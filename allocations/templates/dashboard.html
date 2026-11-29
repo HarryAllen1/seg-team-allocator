@@ -3,5 +3,8 @@
 {% block content %}
   <h1>Dashboard</h1>
   <p>Welcome, {{ user.first_name }}. You are logged in as {{ user.username }}.</p>
-  <a class="btn btn-primary" href="{% url 'export_allocation' %}">Export Allocation</a>
+  {% if user.is_superuser %}
+    <a class="btn btn-primary" href="{% url 'export_allocation' %}">Export Allocation</a>
+    <a class="btn btn-secondary" href="{% url 'upload_cohort' %}">Upload cohort</a>
+  {% endif %}
 {% endblock %}

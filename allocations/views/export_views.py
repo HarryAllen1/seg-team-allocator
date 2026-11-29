@@ -1,9 +1,9 @@
 """Views for exporting the csv."""
 
-from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse
 
 from allocations.csv_processing import write_csv
+from allocations.views.user_management_views import superuser_required
 
 # Temporary stand in data and will be replaced with a database query once operational.
 SAMPLE_DATA = [
@@ -40,7 +40,7 @@ SAMPLE_DATA = [
 ]
 
 
-@login_required
+@superuser_required
 def export_allocation(request):
     """Download the exported csv."""
     response = HttpResponse(content_type='text/csv')

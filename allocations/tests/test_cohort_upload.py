@@ -5,6 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import User
+from allocations.tests.helpers import create_user
 
 PASSWORD = 'Allocation123'
 GOOD_FILE = (
@@ -24,6 +25,9 @@ class UploadCohortViewTests(TestCase):
         self.user = User.objects.create_user(
             'johndoe', password=PASSWORD, first_name='John', last_name='Doe', email='john@x.ac.uk'
         )
+        self.user.is_staff = True
+        self.user.is_superuser = True
+        self.user.save()
         self.url = reverse('upload_cohort')
         self.client.login(username='johndoe', password=PASSWORD)
 
@@ -37,6 +41,15 @@ class UploadCohortViewTests(TestCase):
 
     def test_get_shows_upload_form(self):
         self.assertContains(self.client.get(self.url), 'Upload and validate')
+
+    def test_normal_user_cannot_upload_or_modify_other_users(self):
+        student = create_user()
+        self.client.force_login(student)
+        before = User.objects.count()
+
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.upload(GOOD_FILE).status_code, 403)
+        self.assertEqual(User.objects.count(), before)
 
     def test_valid_file_creates_students(self):
         response = self.upload(GOOD_FILE)
@@ -65,7 +78,7 @@ class UploadCohortViewTests(TestCase):
         self.assertTrue(User.objects.filter(username='zed').exists())
 
     def test_staff_email_in_file_is_an_error_and_nothing_is_saved(self):
-        # johndoe is not staff here, so make a superuser whose email appears in the file.
+        # Make another superuser whose email appears in the file.
         User.objects.create_superuser('boss', first_name='Bo', last_name='Ss', email='bob@x.ac.uk', password=PASSWORD)
         response = self.upload(GOOD_FILE)
         self.assertContains(response, 'belongs to a staff account')

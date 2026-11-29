@@ -27,6 +27,14 @@ class LogInForm(BootstrapFormMixin, AuthenticationForm):
     """Form to log in with a username and password."""
 
 
+class StudentRegistrationForm(BootstrapFormMixin, UserCreationForm):
+    """Form for a student to create their own account."""
+
+    class Meta:
+        model = User
+        fields: ClassVar[list[str]] = ['username', 'first_name', 'last_name', 'email']
+
+
 class PasswordForm(BootstrapFormMixin, PasswordChangeForm):
     """Form for a logged in user to change their own password."""
 
