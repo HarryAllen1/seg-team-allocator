@@ -1,3 +1,4 @@
+
 import unittest
 
 from allocations.services.csv_import import parse_cohort_csv
@@ -151,7 +152,7 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(report.unused_marks[0].row_number, 3)
 
     def test_marks_file_wins_over_a_registrations_score_with_a_warning(self):
-        reg, report = self.merged(
+        reg, _ = self.merged(
             registrations_of('Ann,Lee,ann@x.ac.uk,50', header='first_name,last_name,email,c-score'),
             marks_of('Ann Lee,ann@x.ac.uk,70'),
         )
