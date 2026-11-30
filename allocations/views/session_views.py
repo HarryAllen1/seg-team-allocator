@@ -47,7 +47,7 @@ def dashboard(request):
 
 @login_required
 def dashboard(request):
-    """Show the dashboard with a few summary statistics."""
+    """Show the dashboard with summary statistics about the cohort."""
     students = User.objects.filter(is_staff=False, is_superuser=False)
 
     context = {
@@ -55,5 +55,13 @@ def dashboard(request):
         'average_c_score': students.aggregate(avg=Avg('c_score'))['avg'],
         'missing_c_score': students.filter(c_score__isnull=True).count(),
         'team_count': Team.objects.count(),
+        'gender_counts': [
+            (label, students.filter(gender=value).count())
+            for value, label in User.Gender.choices
+        ],
+        'ethnicity_counts': [
+            (label, students.filter(ethnicity=value).count())
+            for value, label in User.Ethnicity.choices
+        ],
     }
     return render(request, 'dashboard.html', context)

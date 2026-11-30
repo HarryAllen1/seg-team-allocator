@@ -1,35 +1,45 @@
 {% extends 'base.html' %}
 
 {% block content %}
-  <h1>Users</h1>
-  <p><a class="btn btn-primary" href="{% url 'user_create' %}">Create user</a></p>
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Users</h1>
+    <a class="btn btn-primary" href="{% url 'user_create' %}">Create user</a>
+  </div>
 
-  <table class="table">
-    <tr>
-      <th>Username</th>
-      <th>Name</th>
-      <th>Email</th>
-      <th>Superuser</th>
-    </tr>
-    {% for shown_user in page %}
-      <tr>
-        <td><a href="{% url 'user_detail' shown_user.id %}">{{ shown_user.username }}</a></td>
-        <td>{{ shown_user.get_full_name }}</td>
-        <td>{{ shown_user.email }}</td>
-        <td>{{ shown_user.is_superuser|yesno:"Yes,No" }}</td>
-      </tr>
-    {% endfor %}
-  </table>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead>
+        <tr>
+          <th scope="col">Username</th>
+          <th scope="col">Name</th>
+          <th scope="col">Email</th>
+          <th scope="col">Superuser</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for shown_user in page %}
+          <tr>
+            <td><a href="{% url 'user_detail' shown_user.id %}">{{ shown_user.username }}</a></td>
+            <td>{{ shown_user.get_full_name }}</td>
+            <td>{{ shown_user.email }}</td>
+            <td>{{ shown_user.is_superuser|yesno:"Yes,No" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 
-  <p>
-    {% if page.has_previous %}
-      <a href="?page=1">First</a> |
-      <a href="?page={{ page.previous_page_number }}">Previous</a> |
-    {% endif %}
-    Page {{ page.number }} of {{ page.paginator.num_pages }}
-    {% if page.has_next %}
-      | <a href="?page={{ page.next_page_number }}">Next</a>
-      | <a href="?page={{ page.paginator.num_pages }}">Last</a>
-    {% endif %}
-  </p>
+  <nav aria-label="User pages">
+    <ul class="pagination">
+      {% if page.has_previous %}
+        <li class="page-item"><a class="page-link" href="?page=1">First</a></li>
+        <li class="page-item"><a class="page-link" href="?page={{ page.previous_page_number }}">Previous</a></li>
+      {% endif %}
+      <li class="page-item disabled"><span class="page-link">Page {{ page.number }} of {{ page.paginator.num_pages }}</span></li>
+      {% if page.has_next %}
+        <li class="page-item"><a class="page-link" href="?page={{ page.next_page_number }}">Next</a></li>
+        <li class="page-item"><a class="page-link" href="?page={{ page.paginator.num_pages }}">Last</a></li>
+      {% endif %}
+    </ul>
+  </nav>
 {% endblock %}

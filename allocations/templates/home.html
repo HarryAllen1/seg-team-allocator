@@ -1,7 +1,9 @@
 {% extends 'base.html' %}
 
 {% block content %}
-  <h1>Group Allocation</h1>
-  <p>Welcome! This application helps to allocate students to teams.</p>
-  <a class="btn btn-primary" href="{% url 'log_in' %}">Log in</a>
+  <div class="p-5 mb-4 bg-body-secondary rounded-3 text-center">
+    <h1 class="display-5 fw-semibold mb-3">Group Allocation</h1>
+    <p class="lead text-body-secondary mb-4">Welcome! This application helps to allocate students to teams.</p>
+    <a class="btn btn-primary btn-lg" href="{% url 'log_in' %}">Log in</a>
+  </div>
 {% endblock %}
