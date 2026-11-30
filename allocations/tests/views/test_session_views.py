@@ -7,8 +7,8 @@ from allocations.forms import LogInForm
 from allocations.models import Team
 from allocations.tests.helpers import (
     PASSWORD,
-    create_user,
     create_superuser,
+    create_user,
     log_in_url_for,
     logged_in_user_id,
 )

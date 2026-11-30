@@ -2,12 +2,11 @@
 
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
+from django.db.models import Avg
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from allocations.forms import LogInForm
-
-from django.db.models import Avg
 from allocations.models import Team, User
 
 
@@ -37,12 +36,6 @@ def log_out(request):
     """Log the user out. Only POST requests are allowed (see base.html)."""
     logout(request)
     return redirect('home')
-
-
-@login_required
-def dashboard(request):
-    """Show the page users see after logging in."""
-    return render(request, 'dashboard.html')
 
 
 @login_required
