@@ -19,13 +19,14 @@ def save_students(result: ImportResult) -> tuple[int, int] | None:
     Students are users of the application. They are matched on email address,
     ignoring case: a student whose email is already in the database is updated
     from the file, any other student gets a new account with an unusable
-    password (students do not log in) (Note: unless we do the student can self-assign thing).
-    Users who are not in the file are never changed or deleted.
+    password (students do not log in). Users who are not in the file are never
+    changed or deleted. A student's c-score is only set when the import has one
+    (from the registrations file or the marks file); an existing score is kept
+    otherwise.
 
     The import is all or nothing. Staff accounts must never be overwritten by a
     cohort file, so an email that belongs to a staff member (or a username that
-    another account already uses) is added to ``result.errors`` 
-    (Note: a way should be found to maybe fix the errors?), and then
+    another account already uses) is added to ``result.errors``, and then
     nothing is saved and None is returned. Otherwise returns a tuple with the
     number of users created and updated.
     """
@@ -42,10 +43,8 @@ def save_students(result: ImportResult) -> tuple[int, int] | None:
 
     for row in result.students:
         user = existing.get(row.email)
-        # Adds an error and saves nothing if a file email belongs to a staff or superuser account
         if user is not None and (user.is_staff or user.is_superuser):
             message = f"'{row.email}' belongs to a staff account, which a cohort file cannot change."
-        # "                            "  if a new student's email is already another account's username
         elif user is None and row.email in usernames_in_use:
             message = f"The username '{row.email}' is already used by another account."
         else:
@@ -54,7 +53,6 @@ def save_students(result: ImportResult) -> tuple[int, int] | None:
     if not result.is_valid:
         return None
 
-    # Builds new users (email as username, unusable password, because students do not log in (Note: yet)) and updates existing ones
     to_create, to_update = [], []
     for row in result.students:
         user = existing.get(row.email)
@@ -69,7 +67,9 @@ def save_students(result: ImportResult) -> tuple[int, int] | None:
         user.email = row.email
         user.gender = row.gender
         user.ethnicity = row.ethnicity
-        user.c_score = row.c_score
+        if row.c_score is not None:
+            # A file without a score must not wipe a score saved by an earlier upload.
+            user.c_score = row.c_score
 
     with transaction.atomic():
         User.objects.bulk_create(to_create, batch_size=200)

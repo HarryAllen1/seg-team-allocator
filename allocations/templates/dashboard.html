@@ -6,8 +6,8 @@
 
 <div class="row g-3 mb-4">
   <div class="col-md-3">
-    <div class="card bg-primary-subtle border-primary-subtle">
-      <div class="card-body text-primary-emphasis">
+    <div class="card bg-body-secondary">
+      <div class="card-body">
         <h2 class="h6">Students</h2>
         <p class="display-6 mb-0">{{ student_count }}</p>
       </div>
@@ -15,8 +15,8 @@
   </div>
 
   <div class="col-md-3">
-    <div class="card bg-success-subtle border-success-subtle">
-      <div class="card-body text-success-emphasis">
+    <div class="card bg-body-secondary">
+      <div class="card-body">
         <h2 class="h6">Average C-score</h2>
         <p class="display-6 mb-0">{{ average_c_score|floatformat:1|default:"–" }}</p>
       </div>
@@ -24,8 +24,8 @@
   </div>
 
   <div class="col-md-3">
-    <div class="card bg-warning-subtle border-warning-subtle">
-      <div class="card-body text-warning-emphasis">
+    <div class="card {% if missing_c_score %}bg-warning-subtle border-warning-subtle{% else %}bg-body-secondary{% endif %}">
+      <div class="card-body {% if missing_c_score %}text-warning-emphasis{% endif %}">
         <h2 class="h6">Missing C-score</h2>
         <p class="display-6 mb-0">{{ missing_c_score }}</p>
       </div>
@@ -33,8 +33,8 @@
   </div>
 
   <div class="col-md-3">
-    <div class="card bg-info-subtle border-info-subtle">
-      <div class="card-body text-info-emphasis">
+    <div class="card bg-body-secondary">
+      <div class="card-body">
         <h2 class="h6">Teams</h2>
         <p class="display-6 mb-0">{{ team_count }}</p>
       </div>

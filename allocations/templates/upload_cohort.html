@@ -1,44 +1,91 @@
 {% extends 'base.html' %}
 
 {% block content %}
-<h1 class="h3 mb-3">Upload cohort</h1>
+<h1 class="h3 mb-3">Import cohort</h1>
 
-{% if result and not result.is_valid %}
+{% if has_errors %}
   <div class="alert alert-danger" role="alert">
-    <strong>The file was not imported.</strong>
-    {{ result.errors|length }} problem{{ result.errors|length|pluralize }} found. Fix them in the file and upload it
-    again. Nothing has been changed.
+    <strong>Nothing was imported.</strong> Fix the problems below in the file(s) and upload again. Nothing has been changed.
   </div>
-  <table class="table table-sm table-bordered mb-3">
-    <thead>
-      <tr>
-        <th scope="col">Row</th>
-        <th scope="col">Column</th>
-        <th scope="col">Problem</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for issue in result.errors|slice:':100' %}
-        <tr>
-          <td>{{ issue.row|default_if_none:'File' }}</td>
-          <td>{{ issue.column|default_if_none:'' }}</td>
-          <td>{{ issue.message }}</td>
-        </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% if result.errors|length > max_shown %}
-    <p class="text-body-secondary">Showing the first {{ max_shown }} of {{ result.errors|length }} problems.</p>
-  {% endif %}
-  {% if result.warnings %}
-    <div class="alert alert-warning" role="alert">
-      <strong>Notes about this file</strong>
-      <ul class="mb-0">
-        {% for issue in result.warnings %}
-          <li>{% if issue.row %}Row {{ issue.row }}: {% endif %}{{ issue.message }}</li>
+  {% for title, res in file_results %}
+    {% if res.errors %}
+      <h2 class="h5">{{ title }}: {{ res.errors|length }} problem{{ res.errors|length|pluralize }}</h2>
+      <table class="table table-sm table-bordered mb-3">
+        <thead>
+          <tr>
+            <th scope="col">Row</th>
+            <th scope="col">Column</th>
+            <th scope="col">Problem</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for issue in res.errors|slice:':100' %}
+            <tr>
+              <td>{{ issue.row|default_if_none:'File' }}</td>
+              <td>{{ issue.column|default_if_none:'' }}</td>
+              <td>{{ issue.message }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if res.errors|length > max_shown %}
+        <p class="text-body-secondary">Showing the first {{ max_shown }} of {{ res.errors|length }} problems.</p>
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+  {% for title, res in file_results %}
+    {% if res.warnings %}
+      <div class="alert alert-warning" role="alert">
+        <strong>Notes about the {{ title|lower }}</strong>
+        <ul class="mb-0">
+          {% for issue in res.warnings %}
+            <li>{% if issue.row %}Row {{ issue.row }}: {% endif %}{{ issue.message }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+  {% endfor %}
+{% endif %}
+
+{% if report %}
+  {% if report.missing %}
+    <h2 class="h5">Registered students without a c-score ({{ report.missing_total }})</h2>
+    <p class="text-body-secondary">
+      These students are in the registrations file but not in the marks file. They were imported without a c-score.
+      Add them to the marks file and upload both files again.
+    </p>
+    <table class="table table-sm table-bordered mb-3">
+      <thead>
+        <tr><th scope="col">Row</th><th scope="col">Name</th><th scope="col">Email</th></tr>
+      </thead>
+      <tbody>
+        {% for student in report.missing %}
+          <tr><td>{{ student.row }}</td><td>{{ student.name }}</td><td>{{ student.email }}</td></tr>
         {% endfor %}
-      </ul>
-    </div>
+      </tbody>
+    </table>
+    {% if report.missing_total > report.missing|length %}
+      <p class="text-body-secondary">Showing the first {{ report.missing|length }} of {{ report.missing_total }} students.</p>
+    {% endif %}
+  {% endif %}
+  {% if report.unused %}
+    <h2 class="h5">Marks that were not used ({{ report.unused_total }})</h2>
+    <p class="text-body-secondary">
+      These students are in the marks file but not in the registrations file, so they were not imported or allocated.
+    </p>
+    <table class="table table-sm table-bordered mb-3">
+      <thead>
+        <tr><th scope="col">Row</th><th scope="col">Name</th><th scope="col">Email</th></tr>
+      </thead>
+      <tbody>
+        {% for mark in report.unused %}
+          <tr><td>{{ mark.row }}</td><td>{{ mark.name }}</td><td>{{ mark.email }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if report.unused_total > report.unused|length %}
+      <p class="text-body-secondary">Showing the first {{ report.unused|length }} of {{ report.unused_total }} marks.</p>
+    {% endif %}
   {% endif %}
 {% endif %}
 
@@ -55,6 +102,14 @@
       <div class="text-danger small">{{ error }}</div>
     {% endfor %}
   </div>
+  <div class="mb-3">
+    <label for="{{ form.marks_file.id_for_label }}" class="form-label">{{ form.marks_file.label }}</label>
+    {{ form.marks_file }}
+    <div class="form-text">{{ form.marks_file.help_text }}</div>
+    {% for error in form.marks_file.errors %}
+      <div class="text-danger small">{{ error }}</div>
+    {% endfor %}
+  </div>
   <div>
     <button type="submit" class="btn btn-primary">Upload and validate</button>
     <a class="btn btn-link" href="{% url 'dashboard' %}">Back to dashboard</a>
@@ -62,6 +117,7 @@
 </form>
 <p class="text-body-secondary small">
   Each student is matched on email address: new students are added and students already in the system are updated.
-  Nobody who is missing from the file is removed.
+  Nobody who is missing from the file is removed. The marks file only adds c-scores to students who are in the
+  registrations file.
 </p>
 {% endblock %}

@@ -3,6 +3,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
+from allocations.models import User
 from allocations.tests.helpers import (
     create_superuser,
     create_user,
@@ -113,3 +114,163 @@ class UserListViewTestCase(SuperuserOnlyViewTests, TestCase):
         self.create_users(23)
         response = self.client.get(self.url, {'page': 'abc'})
         self.assertEqual(response.context['page'].number, 1)
+
+    # Searching
+
+    def usernames_found(self, query):
+        """Return the usernames listed when searching for query."""
+        response = self.client.get(self.url, {'q': query})
+        return [user.username for user in response.context['page']]
+
+    def test_search_checks_username_names_and_email(self):
+        user = create_user('xyz123', 'Alice', 'Chen')
+        user.email = 'ac@kcl.ac.uk'
+        user.save()
+        # Each search term matches only one of the four fields.
+        for query in ['xyz', 'Alice', 'Chen', 'kcl']:
+            with self.subTest(query=query):
+                self.assertEqual(self.usernames_found(query), ['xyz123'])
+
+    def test_search_ignores_case(self):
+        self.assertEqual(self.usernames_found('JANE'), ['janedoe'])
+
+    def test_page_links_keep_the_search(self):
+        self.create_users(43)  # All 43 match "number", giving 5 pages.
+        response = self.client.get(self.url, {'q': 'number', 'page': 3})
+        # First, Previous, Next and Last each go to a different page.
+        for number in [1, 2, 4, 5]:
+            with self.subTest(page=number):
+                self.assertContains(response, f'href="?q=number&amp;page={number}"')
+
+    def test_list_has_search_box(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, 'name="q"')
+
+    def test_search_with_no_matches_shows_no_users(self):
+        self.assertEqual(self.usernames_found('nobody'), [])
+
+    # Sorting
+
+    def usernames_sorted_by(self, sort):
+        """Return the usernames listed when sorting by sort."""
+        response = self.client.get(self.url, {'sort': sort})
+        return [user.username for user in response.context['page']]
+
+    def create_sort_test_users(self):
+        create_user('alicechen', 'Alice', 'Chen')
+        create_user('bobsmith', 'Bob', 'Smith')
+        # An email that sorts differently from the username.
+        user = User.objects.get(username='alicechen')
+        user.email = 'zzz@example.org'
+        user.save()
+
+    def test_sort_by_username(self):
+        self.create_sort_test_users()
+        self.assertEqual(
+            self.usernames_sorted_by('username'),
+            ['alicechen', 'bobsmith', 'janedoe', 'johndoe'],
+        )
+        self.assertEqual(
+            self.usernames_sorted_by('-username'),
+            ['johndoe', 'janedoe', 'bobsmith', 'alicechen'],
+        )
+
+    def test_sort_by_name_descending(self):
+        self.create_sort_test_users()
+        # Last name Z to A, then first name Z to A: Smith, Doe (John, Jane), Chen.
+        self.assertEqual(
+            self.usernames_sorted_by('-name'),
+            ['bobsmith', 'johndoe', 'janedoe', 'alicechen'],
+        )
+
+    def test_sort_by_email(self):
+        self.create_sort_test_users()
+        self.assertEqual(
+            self.usernames_sorted_by('email'),
+            ['bobsmith', 'janedoe', 'johndoe', 'alicechen'],
+        )
+        self.assertEqual(
+            self.usernames_sorted_by('-email'),
+            ['alicechen', 'johndoe', 'janedoe', 'bobsmith'],
+        )
+
+    def test_invalid_sort_uses_default_order(self):
+        self.create_sort_test_users()
+        self.assertEqual(
+            self.usernames_sorted_by('password'),
+            self.usernames_sorted_by('name'),
+        )
+
+    def test_page_links_keep_the_sort(self):
+        self.create_users(23)
+        response = self.client.get(self.url, {'sort': '-username', 'page': 2})
+        for number in [1, 3]:
+            with self.subTest(page=number):
+                self.assertContains(response, f'href="?sort=-username&amp;page={number}"')
+
+    def test_list_has_sort_dropdown_showing_current_sort(self):
+        response = self.client.get(self.url, {'sort': '-email'})
+        self.assertContains(response, 'name="sort"')
+        self.assertContains(response, '<option value="-email" selected>')
+
+    def test_sort_by_name_ascending(self):
+        self.create_sort_test_users()
+        self.assertEqual(
+            self.usernames_sorted_by('name'),
+            ['alicechen', 'janedoe', 'johndoe', 'bobsmith'],
+        )
+
+    def test_invalid_sort_values_do_not_cause_an_error(self):
+        self.create_sort_test_users()
+        for sort in ['', 'password', '-id', 'name; DROP TABLE', 'NAME']:
+            with self.subTest(sort=sort):
+                response = self.client.get(self.url, {'sort': sort})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['sort'], 'name')
+
+    def test_users_that_sort_equally_keep_the_same_order(self):
+        first = create_user('first', 'Sam', 'Lee')
+        second = create_user('second', 'Sam', 'Lee')
+        for sort in ['name', '-name']:
+            with self.subTest(sort=sort):
+                usernames = self.usernames_sorted_by(sort)
+                self.assertLess(usernames.index(first.username), usernames.index(second.username))
+
+    def test_search_and_sort_work_together(self):
+        self.create_sort_test_users()
+        response = self.client.get(self.url, {'q': 'doe', 'sort': '-username'})
+        usernames = [user.username for user in response.context['page']]
+        self.assertEqual(usernames, ['johndoe', 'janedoe'])
+
+    def test_page_links_keep_search_and_sort_together(self):
+        self.create_users(43)  # All 43 match "number", giving 5 pages.
+        response = self.client.get(self.url, {'q': 'number', 'sort': '-username', 'page': 3})
+        for number in [1, 2, 4, 5]:
+            with self.subTest(page=number):
+                self.assertContains(response, f'href="?q=number&amp;sort=-username&amp;page={number}"')
+
+    # Search edge cases
+
+    def test_search_ignores_surrounding_whitespace(self):
+        self.assertEqual(self.usernames_found('  jane  '), ['janedoe'])
+
+    def test_whitespace_only_search_shows_all_users(self):
+        self.assertEqual(self.usernames_found('   '), ['janedoe', 'johndoe'])
+
+    def test_no_matches_shows_a_message(self):
+        response = self.client.get(self.url, {'q': 'nobody'})
+        self.assertContains(response, 'No users match your search.')
+
+    def test_message_is_not_shown_when_users_are_listed(self):
+        response = self.client.get(self.url)
+        self.assertNotContains(response, 'No users match your search.')
+
+    def test_clear_search_link_is_only_shown_when_searching(self):
+        self.assertNotContains(self.client.get(self.url), 'Clear search')
+        response = self.client.get(self.url, {'q': 'jane'})
+        self.assertContains(response, f'href="{self.url}">Clear search</a>')
+
+    def test_search_text_is_escaped(self):
+        response = self.client.get(self.url, {'q': '<b>x</b>'})
+        self.assertNotContains(response, '<b>x</b>')
+        self.assertContains(response, '&lt;b&gt;x&lt;/b&gt;')
