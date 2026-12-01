@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 
 {% block content %}
-<h1 class="h3 mb-3">Upload cohort</h1>
+<h1 class="h3 mb-3">Import cohort</h1>
 
 {% if has_errors %}
   <div class="alert alert-danger" role="alert">
@@ -11,16 +11,16 @@
     {% if res.errors %}
       <h2 class="h5">{{ title }}: {{ res.errors|length }} problem{{ res.errors|length|pluralize }}</h2>
       <table class="table table-sm table-bordered mb-3">
-        <thead class="table-light">
+        <thead>
           <tr>
-            <th scope="col" style="width: 6rem;">Row</th>
-            <th scope="col" style="width: 10rem;">Column</th>
+            <th scope="col">Row</th>
+            <th scope="col">Column</th>
             <th scope="col">Problem</th>
           </tr>
         </thead>
         <tbody>
           {% for issue in res.errors|slice:':100' %}
-            <tr class="table-danger">
+            <tr>
               <td>{{ issue.row|default_if_none:'File' }}</td>
               <td>{{ issue.column|default_if_none:'' }}</td>
               <td>{{ issue.message }}</td>
@@ -29,7 +29,7 @@
         </tbody>
       </table>
       {% if res.errors|length > max_shown %}
-        <p class="text-muted">Showing the first {{ max_shown }} of {{ res.errors|length }} problems.</p>
+        <p class="text-body-secondary">Showing the first {{ max_shown }} of {{ res.errors|length }} problems.</p>
       {% endif %}
     {% endif %}
   {% endfor %}
@@ -50,32 +50,32 @@
 {% if report %}
   {% if report.missing %}
     <h2 class="h5">Registered students without a c-score ({{ report.missing_total }})</h2>
-    <p class="text-muted">
+    <p class="text-body-secondary">
       These students are in the registrations file but not in the marks file. They were imported without a c-score.
       Add them to the marks file and upload both files again.
     </p>
     <table class="table table-sm table-bordered mb-3">
-      <thead class="table-light">
-        <tr><th scope="col" style="width: 6rem;">Row</th><th scope="col">Name</th><th scope="col">Email</th></tr>
+      <thead>
+        <tr><th scope="col">Row</th><th scope="col">Name</th><th scope="col">Email</th></tr>
       </thead>
       <tbody>
         {% for student in report.missing %}
-          <tr class="table-warning"><td>{{ student.row }}</td><td>{{ student.name }}</td><td>{{ student.email }}</td></tr>
+          <tr><td>{{ student.row }}</td><td>{{ student.name }}</td><td>{{ student.email }}</td></tr>
         {% endfor %}
       </tbody>
     </table>
     {% if report.missing_total > report.missing|length %}
-      <p class="text-muted">Showing the first {{ report.missing|length }} of {{ report.missing_total }} students.</p>
+      <p class="text-body-secondary">Showing the first {{ report.missing|length }} of {{ report.missing_total }} students.</p>
     {% endif %}
   {% endif %}
   {% if report.unused %}
     <h2 class="h5">Marks that were not used ({{ report.unused_total }})</h2>
-    <p class="text-muted">
+    <p class="text-body-secondary">
       These students are in the marks file but not in the registrations file, so they were not imported or allocated.
     </p>
     <table class="table table-sm table-bordered mb-3">
-      <thead class="table-light">
-        <tr><th scope="col" style="width: 6rem;">Row</th><th scope="col">Name</th><th scope="col">Email</th></tr>
+      <thead>
+        <tr><th scope="col">Row</th><th scope="col">Name</th><th scope="col">Email</th></tr>
       </thead>
       <tbody>
         {% for mark in report.unused %}
@@ -84,12 +84,12 @@
       </tbody>
     </table>
     {% if report.unused_total > report.unused|length %}
-      <p class="text-muted">Showing the first {{ report.unused|length }} of {{ report.unused_total }} marks.</p>
+      <p class="text-body-secondary">Showing the first {{ report.unused|length }} of {{ report.unused_total }} marks.</p>
     {% endif %}
   {% endif %}
 {% endif %}
 
-<form method="post" enctype="multipart/form-data" class="card card-body mb-3">
+<form method="post" enctype="multipart/form-data" class="card card-body bg-body-secondary mb-3">
   {% csrf_token %}
   {% for error in form.non_field_errors %}
     <div class="alert alert-danger">{{ error }}</div>
@@ -115,7 +115,7 @@
     <a class="btn btn-link" href="{% url 'dashboard' %}">Back to dashboard</a>
   </div>
 </form>
-<p class="text-muted small">
+<p class="text-body-secondary small">
   Each student is matched on email address: new students are added and students already in the system are updated.
   Nobody who is missing from the file is removed. The marks file only adds c-scores to students who are in the
   registrations file.

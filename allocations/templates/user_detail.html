@@ -1,27 +1,69 @@
 {% extends 'base.html' %}
 
 {% block content %}
-  <h1>User {{ shown_user.username }}</h1>
-  <dl>
-    <dt>Username</dt>
-    <dd>{{ shown_user.username }}</dd>
-    <dt>First name</dt>
-    <dd>{{ shown_user.first_name }}</dd>
-    <dt>Last name</dt>
-    <dd>{{ shown_user.last_name }}</dd>
-    <dt>Email</dt>
-    <dd>{{ shown_user.email }}</dd>
-    <dt>Superuser</dt>
-    <dd>{{ shown_user.is_superuser|yesno:"Yes,No" }}</dd>
-    <dt>Ethnicity</dt>
-    <dd>{{ shown_user.get_ethnicity_display }}</dd>
-    <dt>Gender</dt>
-    <dd>{{ shown_user.get_gender_display }}</dd>
-    <dt>C score</dt>
-    <dd>{{ shown_user.c_score }}</dd>
+  <nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="{% url 'user_list' %}">Users</a></li>
+      <li class="breadcrumb-item active" aria-current="page">{{ shown_user.get_full_name }}</li>
+    </ol>
+  </nav>
 
-  </dl>
-  <a class="btn btn-primary" href="{% url 'user_update' shown_user.id %}">Update</a>
-  <a class="btn btn-danger" href="{% url 'user_delete' shown_user.id %}">Delete</a>
-  <a class="btn btn-secondary" href="{% url 'user_list' %}">Back to users</a>
+  <h1 class="h3 mb-3">{{ shown_user.get_full_name }} <small class="text-body-secondary">{{ shown_user.username }}</small></h1>
+
+  <div class="row g-3 mb-4">
+    <div class="col-md-4">
+      <div class="card bg-body-secondary h-100">
+        <div class="card-body">
+          <h2 class="h6 text-body-secondary">Account</h2>
+          <dl class="mb-0 text-break">
+            <dt class="text-body-secondary">Username</dt>
+            <dd>{{ shown_user.username }}</dd>
+            <dt class="text-body-secondary">Email</dt>
+            <dd>{{ shown_user.email }}</dd>
+            <dt class="text-body-secondary">Superuser</dt>
+            <dd>{{ shown_user.is_superuser|yesno:"Yes,No" }}</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="card bg-body-secondary h-100">
+        <div class="card-body">
+          <h2 class="h6 text-body-secondary">Profile</h2>
+          <dl class="mb-0">
+            <dt class="text-body-secondary">First name</dt>
+            <dd>{{ shown_user.first_name }}</dd>
+            <dt class="text-body-secondary">Last name</dt>
+            <dd>{{ shown_user.last_name }}</dd>
+            <dt class="text-body-secondary">Gender</dt>
+            <dd>{{ shown_user.get_gender_display }}</dd>
+            <dt class="text-body-secondary">Ethnicity</dt>
+            <dd>{{ shown_user.get_ethnicity_display }}</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="card bg-body-secondary h-100">
+        <div class="card-body">
+          <h2 class="h6 text-body-secondary">Allocation</h2>
+          <dl class="mb-0">
+            <dt class="text-body-secondary">C score</dt>
+            <dd>{{ shown_user.c_score|default_if_none:"Not provided" }}</dd>
+            <dt class="text-body-secondary">Committed</dt>
+            <dd>{{ shown_user.committed|yesno:"Committed,Not committed" }}</dd>
+            <dt class="text-body-secondary">Workload</dt>
+            <dd>{{ shown_user.get_workload_display }}</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-flex gap-2">
+    <a class="btn btn-primary" href="{% url 'user_update' shown_user.id %}">Update</a>
+    <a class="btn btn-outline-danger ms-auto" href="{% url 'user_delete' shown_user.id %}">Delete</a>
+  </div>
 {% endblock %}

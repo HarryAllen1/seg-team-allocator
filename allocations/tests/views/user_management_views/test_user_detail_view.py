@@ -61,6 +61,24 @@ class UserDetailViewTestCase(SuperuserOnlyViewTests, TestCase):
         self.assertContains(response, reverse('user_delete', args=[self.user.id]))
         self.assertContains(response, reverse('user_list'))
 
+    def test_page_heading_shows_full_name_and_username(self):
+        response = self.client.get(self.url)
+        self.assertContains(
+            response,
+            '<h1 class="h3 mb-3">John Doe <small class="text-body-secondary">johndoe</small></h1>',
+            html=True,
+        )
+
+    def test_page_has_breadcrumb_back_to_the_list(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, f'<a href="{reverse("user_list")}">Users</a>', html=True)
+
+    def test_page_groups_details_into_cards(self):
+        response = self.client.get(self.url)
+        for heading in ['Account', 'Profile', 'Allocation']:
+            with self.subTest(heading=heading):
+                self.assertContains(response, f'<h2 class="h6 text-body-secondary">{heading}</h2>', html=True)
+
     def test_unknown_user_gives_404(self):
         response = self.client.get(reverse('user_detail', args=[9999]))
         self.assertEqual(response.status_code, 404)
