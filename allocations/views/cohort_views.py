@@ -6,8 +6,8 @@ from django.shortcuts import redirect, render
 from allocations.forms import CohortUploadForm
 from allocations.services.cohort_store import save_students
 from allocations.services.csv_import import parse_cohort_csv
-from allocations.views.user_management_views import superuser_required
 from allocations.services.marks_import import merge_marks, parse_marks_csv
+from allocations.views.user_management_views import superuser_required
 
 # Show at most this many problems on screen. The total is always shown.
 MAX_ISSUES_SHOWN = 100

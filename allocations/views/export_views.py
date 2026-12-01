@@ -3,8 +3,8 @@
 from django.http import HttpResponse
 
 from allocations.csv_processing import write_csv
-from allocations.views.user_management_views import superuser_required
 from allocations.models import User
+from allocations.views.user_management_views import superuser_required
 
 
 def allocation_rows():

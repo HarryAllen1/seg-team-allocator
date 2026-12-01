@@ -2,8 +2,9 @@
 
 from django.test import TestCase
 from django.urls import reverse
-from allocations.tests.helpers import create_superuser, create_user, log_in_url_for
+
 from allocations.models import User
+from allocations.tests.helpers import create_superuser, create_user, log_in_url_for
 
 
 class ExportAllocationViewTestCase(TestCase):
