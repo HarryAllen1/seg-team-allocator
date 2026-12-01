@@ -3,5 +3,6 @@
 {% block content %}
   <h1>Dashboard</h1>
   <p>Welcome, {{ user.first_name }}. You are logged in as {{ user.username }}.</p>
-  <a class="btn btn-primary" href="{% url 'export_allocation' %}">Export Allocation</a>
+  <p><a class="btn btn-primary" href="{% url 'upload_cohort' %}">Import Cohort</a></p>
+  <p><a class="btn btn-primary" href="{% url 'export_allocation' %}">Export Allocation</a></p>
 {% endblock %}
