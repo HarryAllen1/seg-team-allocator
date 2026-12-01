@@ -128,19 +128,37 @@ class UserUpdateForm(BootstrapFormMixin, forms.ModelForm):
 # Rejects a name that does not end in .csv and a file larger than 2 MB, with a readable message
 # (Note: File size is not too necessary and may be removed)
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024  # 2 MB is far more than ~300 students need
+
+
+def _check_csv_upload(upload):
+    """Shared checks for the uploaded CSV files: the extension and the size."""
+    if not upload.name.lower().endswith('.csv'):
+        raise forms.ValidationError('Please upload a file with a .csv extension.')
+    if upload.size > MAX_UPLOAD_BYTES:
+        raise forms.ValidationError('The file is larger than 2 MB. Check that it is the right file.')
+    return upload
+
+
 class CohortUploadForm(BootstrapFormMixin, forms.Form):
-    """Form for a logged in user to upload a cohort CSV file."""
+    """Form for a logged in user to upload a registrations CSV file, and optionally a marks file."""
 
     file = forms.FileField(
-        label='Cohort CSV file',
-        help_text='One row per student. Required columns: first_name, last_name, email.',
+        label='Registrations CSV file',
+        help_text='One row per student. Required columns: first_name, last_name, email. '
+        'Optional: gender, ethnicity, c-score, and any other columns.',
+        widget=forms.ClearableFileInput(attrs={'accept': '.csv,text/csv'}),
+    )
+    marks_file = forms.FileField(
+        label='Marks CSV file (optional)',
+        required=False,
+        help_text='Columns: name, email, c-score. Students are matched to the registrations file by email.',
         widget=forms.ClearableFileInput(attrs={'accept': '.csv,text/csv'}),
     )
 
     def clean_file(self):
-        upload = self.cleaned_data['file']
-        if not upload.name.lower().endswith('.csv'):
-            raise forms.ValidationError('Please upload a file with a .csv extension.')
-        if upload.size > MAX_UPLOAD_BYTES:
-            raise forms.ValidationError('The file is larger than 2 MB. Check that it is the right file.')
-        return upload
+        return _check_csv_upload(self.cleaned_data['file'])
+
+    def clean_marks_file(self):
+        upload = self.cleaned_data['marks_file']
+        return _check_csv_upload(upload) if upload else None
+
