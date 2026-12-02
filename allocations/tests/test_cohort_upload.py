@@ -127,7 +127,9 @@ class UploadWithMarksFileTests(TestCase):
     """Tests for uploading a registrations file together with a separate marks file."""
 
     def setUp(self):
-        User.objects.create_user('johndoe', password=PASSWORD, first_name='John', last_name='Doe', email='john@x.ac.uk')
+        User.objects.create_superuser(
+            'johndoe', password=PASSWORD, first_name='John', last_name='Doe', email='john@x.ac.uk'
+        )
         self.url = reverse('upload_cohort')
         self.client.login(username='johndoe', password=PASSWORD)
 

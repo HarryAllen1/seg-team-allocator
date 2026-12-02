@@ -24,11 +24,12 @@ def save_students(result: ImportResult) -> tuple[int, int] | None:
     (from the registrations file or the marks file); an existing score is kept
     otherwise.
 
-    The import is all or nothing. Staff accounts must never be overwritten by a
-    cohort file, so an email that belongs to a staff member (or a username that
-    another account already uses) is added to ``result.errors``, and then
-    nothing is saved and None is returned. Otherwise returns a tuple with the
-    number of users created and updated.
+    Nothing is saved, and None is returned, if the file would overwrite a staff
+    or superuser account, or if a new student's email is already another
+    account's username. Each such row is added to ``result.errors`` so it is
+    shown with its row number.
+
+    Returns a tuple with the number of users created and updated.
     """
     if not result.is_valid:
         raise ValueError('Refusing to save a cohort that failed validation.')
@@ -44,12 +45,21 @@ def save_students(result: ImportResult) -> tuple[int, int] | None:
     for row in result.students:
         user = existing.get(row.email)
         if user is not None and (user.is_staff or user.is_superuser):
-            message = f"'{row.email}' belongs to a staff account, which a cohort file cannot change."
+            result.errors.append(
+                ImportIssue(
+                    f"'{row.email}' belongs to a staff account, which a cohort file cannot change.",
+                    row=row.row_number,
+                    column='email',
+                )
+            )
         elif user is None and row.email in usernames_in_use:
-            message = f"The username '{row.email}' is already used by another account."
-        else:
-            continue
-        result.errors.append(ImportIssue(message, row=row.row_number, column='email'))
+            result.errors.append(
+                ImportIssue(
+                    f"'{row.email}' is already used by another account as its username.",
+                    row=row.row_number,
+                    column='email',
+                )
+            )
     if not result.is_valid:
         return None
 
