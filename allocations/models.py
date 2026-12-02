@@ -3,6 +3,7 @@ from typing import ClassVar
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models.functions import Lower
 
 from allocations import choices
 
@@ -50,6 +51,16 @@ class User(AbstractUser):
 
     class Meta:
         ordering: ClassVar[list[str]] = ['last_name', 'first_name']
+        constraints: ClassVar[list[models.UniqueConstraint]] = [
+            models.UniqueConstraint(
+                Lower('email'),
+                name='user_email_case_insensitive_unique',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.email = self.email.lower()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f'{self.get_full_name()} ({self.username})'

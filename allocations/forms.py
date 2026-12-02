@@ -27,7 +27,20 @@ class LogInForm(BootstrapFormMixin, AuthenticationForm):
     """Form to log in with a username and password."""
 
 
-class StudentRegistrationForm(BootstrapFormMixin, UserCreationForm):
+class UserEmailFormMixin:
+    """Normalize email addresses and reject case-insensitive duplicates."""
+
+    def clean_email(self):
+        email = self.cleaned_data['email'].lower()
+        users = User.objects.filter(email__iexact=email)
+        if self.instance.pk is not None:
+            users = users.exclude(pk=self.instance.pk)
+        if users.exists():
+            raise forms.ValidationError('A user with this email address already exists.')
+        return email
+
+
+class StudentRegistrationForm(BootstrapFormMixin, UserEmailFormMixin, UserCreationForm):
     """Form for a student to create their own account."""
 
     class Meta:
@@ -57,7 +70,7 @@ class PasswordForm(BootstrapFormMixin, PasswordChangeForm):
         return self.set_password_and_save(self.user, 'new_password', commit=commit)
 
 
-class ProfileForm(BootstrapFormMixin, forms.ModelForm):
+class ProfileForm(BootstrapFormMixin, UserEmailFormMixin, forms.ModelForm):
     """Form for a logged in user to edit their own profile."""
 
     class Meta:
@@ -65,7 +78,7 @@ class ProfileForm(BootstrapFormMixin, forms.ModelForm):
         fields: ClassVar[list[str]] = ['username', 'first_name', 'last_name', 'email']
 
 
-class UserCreateForm(BootstrapFormMixin, UserCreationForm):
+class UserCreateForm(BootstrapFormMixin, UserEmailFormMixin, UserCreationForm):
     """Form for a superuser to create a new user, including a password."""
 
     # Replace Django's password1 and password2 fields with clearer names.
@@ -87,7 +100,7 @@ class UserCreateForm(BootstrapFormMixin, UserCreationForm):
         return super().set_password_and_save(user, password_field_name, commit)
 
 
-class UserUpdateForm(BootstrapFormMixin, forms.ModelForm):
+class UserUpdateForm(BootstrapFormMixin, UserEmailFormMixin, forms.ModelForm):
     """Form for a superuser to update the details of any user."""
 
     def __init__(self, *args, **kwargs):
@@ -161,4 +174,3 @@ class CohortUploadForm(BootstrapFormMixin, forms.Form):
     def clean_marks_file(self):
         upload = self.cleaned_data['marks_file']
         return _check_csv_upload(upload) if upload else None
-

@@ -109,6 +109,19 @@ class RegistrationViewTestCase(TestCase):
         self.assertIn('email', response.context['form'].errors)
         self.assertFalse(User.objects.filter(username='student').exists())
 
+    def test_registration_rejects_duplicate_email_with_different_case(self):
+        User.objects.create_user(
+            'existing', password='Existing-password-123', first_name='Existing',
+            last_name='Student', email='sam@example.org',
+        )
+        self.data['email'] = 'SAM@EXAMPLE.ORG'
+
+        response = self.client.post(self.url, self.data)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('email', response.context['form'].errors)
+        self.assertFalse(User.objects.filter(username='student').exists())
+
     def test_authenticated_user_cannot_register_another_account(self):
         current_user = create_user()
         self.client.force_login(current_user)
