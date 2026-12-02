@@ -64,6 +64,11 @@
 
   <div class="d-flex gap-2">
     <a class="btn btn-primary" href="{% url 'user_update' shown_user.id %}">Update</a>
+    {% if shown_user.teams.exists %}
+      <a class="btn btn-outline-primary" href="{% url 'user_move' shown_user.id %}">Move to team</a>
+    {% elif not shown_user.is_staff and not shown_user.is_superuser %}
+      <a class="btn btn-outline-primary" href="{% url 'user_move' shown_user.id %}">Add to a team</a>
+    {% endif %}
     <a class="btn btn-outline-danger ms-auto" href="{% url 'user_delete' shown_user.id %}">Delete</a>
   </div>
 {% endblock %}

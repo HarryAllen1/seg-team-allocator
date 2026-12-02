@@ -66,6 +66,14 @@
   </div>
 </div>
 
+{% if user.is_superuser %}
+<div class="card bg-body-secondary text-center mb-4">
+  <div class="card-body py-4">
+    <a class="fs-4 text-body text-decoration-none stretched-link" href="{% url 'allocations' %}">View allocations</a>
+  </div>
+</div>
+{% endif %}
+
 <div class="row g-3 mb-4">
   <div class="col-md-6">
     <div class="card bg-body-secondary h-100">

@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ action }} {{ shown_user.get_full_name }}{% endblock %}
+
+{% block content %}
+  <h1 class="h3 mb-3">{{ action }} {{ shown_user.get_full_name }}</h1>
+
+  {% if blocked_team %}
+    <div class="alert alert-danger">
+      <p class="mb-2"><strong>Not {{ past }}.</strong> {{ shown_user.get_full_name }} cannot be {{ past }} to {{ blocked_team.name }} without breaking a hard rule:</p>
+      <ul>
+        {% for problem in problems %}
+          <li>{{ problem.message }}</li>
+        {% endfor %}
+      </ul>
+      <form method="post" class="mb-0">
+        {% csrf_token %}
+        <input type="hidden" name="team" value="{{ blocked_team.id }}">
+        <input type="hidden" name="force" value="1">
+        <button type="submit" class="btn btn-danger">{{ action }} anyway</button>
+      </form>
+    </div>
+  {% endif %}
+
+  <div class="row g-3 mb-4">
+    {% for status in statuses %}
+      <div class="col-md-4">
+        <div class="card {{ status.card_class }} h-100">
+          <div class="card-body d-flex flex-column">
+            <h2 class="h6">{{ status.team.name }} ({{ status.team.members.all|length }} students)</h2>
+            <ul class="list-unstyled text-body-secondary">
+              {% for member in status.team.members.all %}
+                <li>{{ member.get_full_name }}</li>
+              {% endfor %}
+            </ul>
+            {% if status.team == current_team %}
+              <span class="mt-auto text-body-secondary">Current team</span>
+            {% else %}
+              <form method="post" class="mt-auto">
+                {% csrf_token %}
+                <input type="hidden" name="team" value="{{ status.team.id }}">
+                <button type="submit" class="btn btn-primary">{{ action }} to this team</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  <a class="btn btn-secondary" href="{% url 'user_detail' shown_user.id %}">Cancel</a>
+{% endblock %}

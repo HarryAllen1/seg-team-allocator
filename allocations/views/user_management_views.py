@@ -5,11 +5,19 @@ from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from allocations.forms import PasswordForm, ProfileForm, UserCreateForm, UserUpdateForm
-from allocations.models import User
+from allocations.models import Team, User
+from allocations.services.amendments import AmendmentError, amend_allocation
+from allocations.services.team_status import (
+    POLICIES,
+    check_adding,
+    current_allocation,
+    team_statuses,
+)
 
 USERS_PER_PAGE = 10
 
@@ -151,3 +159,54 @@ def user_delete(request, user_id):
         messages.success(request, f'User {shown_user.username} has been deleted.')
         return redirect('user_list')
     return render(request, 'user_confirm_delete.html', {'shown_user': shown_user})
+
+
+@superuser_required
+def user_move(request, user_id):
+    """Show the teams, and move the student to the one chosen (or add them, if they have no team)."""
+    shown_user = get_object_or_404(User, id=user_id)
+    current_team = shown_user.teams.first()
+    if current_team is None and (shown_user.is_staff or shown_user.is_superuser):
+        messages.error(request, 'Staff accounts cannot be placed in a team.')
+        return redirect('user_detail', user_id=shown_user.id)
+
+    adding = current_team is None
+    action, past = ('Add', 'added') if adding else ('Move', 'moved')
+    context = {
+        'shown_user': shown_user,
+        'statuses': team_statuses(),
+        'current_team': current_team,
+        'action': action,
+        'past': past,
+    }
+    if request.method == 'POST':
+        target = get_object_or_404(Team, id=request.POST.get('team'))
+        try:
+            if adding:
+                outcome = check_adding(shown_user, target.name)
+            else:
+                outcome = amend_allocation(current_allocation(), shown_user.email, target.name, POLICIES)
+        except AmendmentError as error:
+            messages.error(request, str(error))
+            return redirect('user_detail', user_id=shown_user.id)
+
+        # A change that makes the allocation invalid is blocked, unless "anyway" was pressed.
+        breaks_hard_rule = bool(outcome.warning and outcome.new_violations)
+        if breaks_hard_rule and request.POST.get('force') != '1':
+            context.update(blocked_team=target, problems=outcome.new_violations)
+            return render(request, 'user_move.html', context)
+
+        with transaction.atomic():
+            if current_team is not None:
+                current_team.members.remove(shown_user)
+            target.members.add(shown_user)
+        for violation in outcome.new_violations:
+            messages.warning(request, violation.message)
+        done = f'{past.capitalize()} {shown_user.get_full_name()} to {target.name}'
+        if breaks_hard_rule:
+            messages.warning(request, f'{done} anyway. The allocation is no longer valid.')
+        else:
+            messages.success(request, f'{done}.')
+        return redirect('user_detail', user_id=shown_user.id)
+
+    return render(request, 'user_move.html', context)
