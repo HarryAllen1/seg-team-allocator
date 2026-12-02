@@ -16,11 +16,11 @@
         <div class="card-body">
           <h2 class="h6 text-body-secondary">Account</h2>
           <dl class="mb-0 text-break">
-            <dt class="text-body-secondary">Username</dt>
+            <dt class="text-primary-emphasis">Username</dt>
             <dd>{{ shown_user.username }}</dd>
-            <dt class="text-body-secondary">Email</dt>
+            <dt class="text-primary-emphasis">Email</dt>
             <dd>{{ shown_user.email }}</dd>
-            <dt class="text-body-secondary">Superuser</dt>
+            <dt class="text-primary-emphasis">Superuser</dt>
             <dd>{{ shown_user.is_superuser|yesno:"Yes,No" }}</dd>
           </dl>
         </div>
@@ -32,13 +32,13 @@
         <div class="card-body">
           <h2 class="h6 text-body-secondary">Profile</h2>
           <dl class="mb-0">
-            <dt class="text-body-secondary">First name</dt>
+            <dt class="text-primary-emphasis">First name</dt>
             <dd>{{ shown_user.first_name }}</dd>
-            <dt class="text-body-secondary">Last name</dt>
+            <dt class="text-primary-emphasis">Last name</dt>
             <dd>{{ shown_user.last_name }}</dd>
-            <dt class="text-body-secondary">Gender</dt>
+            <dt class="text-primary-emphasis">Gender</dt>
             <dd>{{ shown_user.get_gender_display }}</dd>
-            <dt class="text-body-secondary">Ethnicity</dt>
+            <dt class="text-primary-emphasis">Ethnicity</dt>
             <dd>{{ shown_user.get_ethnicity_display }}</dd>
           </dl>
         </div>
@@ -50,11 +50,11 @@
         <div class="card-body">
           <h2 class="h6 text-body-secondary">Allocation</h2>
           <dl class="mb-0">
-            <dt class="text-body-secondary">C score</dt>
+            <dt class="text-primary-emphasis">C score</dt>
             <dd>{{ shown_user.c_score|default_if_none:"Not provided" }}</dd>
-            <dt class="text-body-secondary">Committed</dt>
+            <dt class="text-primary-emphasis">Committed</dt>
             <dd>{{ shown_user.committed|yesno:"Committed,Not committed" }}</dd>
-            <dt class="text-body-secondary">Workload</dt>
+            <dt class="text-primary-emphasis">Workload</dt>
             <dd>{{ shown_user.get_workload_display }}</dd>
           </dl>
         </div>
