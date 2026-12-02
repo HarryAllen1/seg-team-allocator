@@ -30,6 +30,7 @@ class RegistrationViewTestCase(TestCase):
 
     def test_successful_registration_creates_and_logs_in_student(self):
         self.data['is_superuser'] = 'on'
+        self.data['is_staff'] = 'on'
         response = self.client.post(self.url, self.data)
 
         user = User.objects.get(username='student')
@@ -41,6 +42,51 @@ class RegistrationViewTestCase(TestCase):
         )
         self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
+
+    def test_newly_registered_student_can_update_own_profile(self):
+        self.client.post(self.url, self.data)
+        student = User.objects.get(username='student')
+        other_user = create_user('other', 'Other', 'Student')
+        updated_profile = {
+            'username': 'updated-student',
+            'first_name': 'Updated',
+            'last_name': 'Student',
+            'email': 'updated@example.org',
+        }
+
+        response = self.client.post(reverse('profile'), updated_profile, follow=True)
+
+        self.assertRedirects(response, reverse('dashboard'))
+        self.assertEqual(logged_in_user_id(self.client), student.id)
+        student.refresh_from_db()
+        other_user.refresh_from_db()
+        self.assertEqual(
+            (student.username, student.first_name, student.last_name, student.email),
+            ('updated-student', 'Updated', 'Student', 'updated@example.org'),
+        )
+        self.assertEqual(
+            (other_user.username, other_user.first_name, other_user.last_name, other_user.email),
+            ('other', 'Other', 'Student', 'other@example.org'),
+        )
+
+    def test_newly_registered_student_cannot_access_other_users_or_admin_pages(self):
+        other_user = create_user('other', 'Other', 'Student')
+        self.client.post(self.url, self.data)
+        restricted_urls = [
+            reverse('user_list'),
+            reverse('user_create'),
+            reverse('user_detail', args=[other_user.id]),
+            reverse('user_update', args=[other_user.id]),
+            reverse('user_delete', args=[other_user.id]),
+            reverse('upload_cohort'),
+            reverse('export_allocation'),
+        ]
+
+        for url in restricted_urls:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 403)
+                self.assertNotContains(response, other_user.email, status_code=403)
 
     def test_registration_rejects_password_mismatch_without_creating_user(self):
         self.data['password2'] = 'another-password'
