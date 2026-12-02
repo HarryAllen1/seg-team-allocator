@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import User
-from allocations.tests.helpers import create_user, log_in_url_for
+from allocations.tests.helpers import create_superuser, create_user, log_in_url_for
 
 
 class ExportAllocationViewTestCase(TestCase):
@@ -12,7 +12,7 @@ class ExportAllocationViewTestCase(TestCase):
 
     def setUp(self):
         self.url = reverse('export_allocation')
-        self.user = create_user()
+        self.user = create_superuser()
         self.client.force_login(self.user)
         User.objects.create_user('ann@x.ac.uk', first_name='Ann', last_name='Lee', email='ann@x.ac.uk')
         User.objects.create_user('bob@x.ac.uk', first_name='Bob', last_name='Ng', email='bob@x.ac.uk')
@@ -29,6 +29,11 @@ class ExportAllocationViewTestCase(TestCase):
 
     def test_normal_user_can_download(self):
         self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_normal_user_cannot_download(self):
+        self.client.force_login(create_user())
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 403)
 
     def test_response_is_csv(self):
         self.assertEqual(self.client.get(self.url)['Content-Type'], 'text/csv')

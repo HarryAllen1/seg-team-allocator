@@ -1,10 +1,10 @@
 """Views for exporting the csv."""
 
-from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse
 
 from allocations.csv_processing import write_csv
 from allocations.models import User
+from allocations.views.user_management_views import superuser_required
 
 
 def allocation_rows():
@@ -13,7 +13,7 @@ def allocation_rows():
     return [(first_name, last_name, email, '') for first_name, last_name, email in students]
 
 
-@login_required
+@superuser_required
 def export_allocation(request):
     """Download the exported csv."""
     response = HttpResponse(content_type='text/csv')

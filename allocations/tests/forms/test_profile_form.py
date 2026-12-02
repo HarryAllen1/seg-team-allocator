@@ -78,6 +78,21 @@ class ProfileFormTestCase(TestCase):
         form = ProfileForm(self.data, instance=self.user)
         self.assertFalse(form.is_valid())
 
+    def test_form_rejects_email_of_another_user_with_different_case(self):
+        create_user('janedoe', 'Jane', 'Doe')
+        self.data['email'] = 'JANEDOE@EXAMPLE.ORG'
+        form = ProfileForm(self.data, instance=self.user)
+        self.assertFalse(form.is_valid())
+
+    def test_form_normalizes_email_to_lowercase(self):
+        self.data['email'] = 'JOHNNY@EXAMPLE.ORG'
+        form = ProfileForm(self.data, instance=self.user)
+
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, 'johnny@example.org')
+
     def test_save_updates_user(self):
         form = ProfileForm(self.data, instance=self.user)
         form.save()

@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from allocations.models import User
@@ -121,6 +122,11 @@ class UserModelTestCase(TestCase):
         other_user = create_user('janedoe', 'Jane', 'Doe')
         self.user.email = other_user.email
         self.assert_user_is_invalid()
+
+    def test_database_rejects_emails_that_only_differ_by_case(self):
+        other_user = create_user('janedoe', 'Jane', 'Doe')
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            User.objects.filter(pk=other_user.pk).update(email='JOHNDOE@EXAMPLE.ORG')
 
     # Password and superuser status
 

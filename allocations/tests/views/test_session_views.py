@@ -32,6 +32,10 @@ class HomeViewTestCase(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, f'href="{reverse("log_in")}"')
 
+    def test_home_links_to_registration(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, f'href="{reverse("register")}"')
+
     def test_home_redirects_logged_in_user_to_dashboard(self):
         self.client.force_login(create_user())
         response = self.client.get(self.url)
@@ -175,15 +179,21 @@ class DashboardViewTestCase(TestCase):
         self.assertContains(response, 'Welcome, John')
         self.assertContains(response, 'johndoe')
 
-    def test_dashboard_button_and_menu_are_both_called_import_cohort(self):
+    def test_dashboard_hides_admin_tools_from_student(self):
         self.client.force_login(self.user)
+        response = self.client.get(self.url)
+
+        self.assertNotContains(response, reverse('upload_cohort'))
+        self.assertNotContains(response, reverse('export_allocation'))
+    def test_dashboard_button_and_menu_are_both_called_import_cohort(self):
+        self.client.force_login(create_superuser())
         response = self.client.get(self.url)
         # Once in the menu bar and once as the dashboard button.
         self.assertContains(response, '>Import cohort</a>', count=2)
         self.assertNotContains(response, 'Upload cohort')
 
     def test_import_cohort_page_is_titled_import_cohort(self):
-        self.client.force_login(self.user)
+        self.client.force_login(create_superuser())
         response = self.client.get(reverse('upload_cohort'))
         self.assertContains(response, '<h1 class="h3 mb-3">Import cohort</h1>', html=True)
         self.assertNotContains(response, 'Upload cohort')
