@@ -77,21 +77,21 @@ class AllocationTests(TestCase):
         cohort = students(10)
         for index, student in enumerate(cohort):
             student.c_score = Decimal(30 if index < 5 else 80)
-        result = allocate_students(cohort)
+        result = allocate_students(cohort, AllocationOptions(use_c_score=True))
         self.assertEqual(result.warnings, ())
         self.assertEqual({m['c_score_spread'] for m in result.metrics}, {'0'})
 
     def test_unavoidable_mark_spread_is_returned_as_warning(self):
         cohort = students(4)
         cohort[-1].c_score = Decimal(100)
-        result = allocate_students(cohort)
+        result = allocate_students(cohort, AllocationOptions(use_c_score=True))
         self.assertIn('spread 40 exceeds the target 10', result.warnings[0])
         self.assertTrue(result.metrics[0]['c_score_exceeded'])
 
     def test_decimal_marks_and_zero_target(self):
         cohort = students(4, c_score=Decimal('60.01'))
         cohort[-1].c_score = Decimal('60.02')
-        result = allocate_students(cohort, AllocationOptions(c_score_target=Decimal(0)))
+        result = allocate_students(cohort, AllocationOptions(use_c_score=True, c_score_target=Decimal(0)))
         self.assertEqual(result.metrics[0]['c_score_spread'], '0.01')
         self.assertEqual(result.metrics[0]['high_penalty'], 4)
 
@@ -137,6 +137,13 @@ class AllocationTests(TestCase):
         self.assertIsNone(result.metrics[0]['c_score_spread'])
         self.assertEqual(result.metrics[0]['commitment_label'], 'Yes')
 
+    def test_missing_mark_is_accepted_by_default_and_rejected_when_scores_are_required(self):
+        cohort = students(4)
+        cohort[-1].c_score = None
+        self.assert_partition(cohort, allocate_students(cohort))
+        with self.assertRaisesRegex(AllocationError, 'C-score is required'):
+            allocate_students(cohort, AllocationOptions(use_c_score=True))
+
     def test_soft_commitment_uses_user_default(self):
         cohort = students(4)
         result = allocate_students(cohort, AllocationOptions(commitment_mode='soft'))
@@ -170,7 +177,7 @@ class AllocationTests(TestCase):
         cohort = students(4)
         cohort[0].gender = Gender.WOMAN
         cohort[0].c_score = Decimal(10)
-        result = allocate_students(cohort)
+        result = allocate_students(cohort, AllocationOptions(use_c_score=True))
         self.assertEqual(len(result.warnings), 2)
 
     def test_lower_tier_cannot_trade_away_high_tier(self):
@@ -179,7 +186,7 @@ class AllocationTests(TestCase):
             student.c_score = Decimal(0 if index < 4 else 100)
             student.workload = Workload.REDUCED if index % 2 else Workload.EXCEED
             student.ethnicity = Ethnicity.WHITE if index < 4 else Ethnicity.ASIAN
-        result = allocate_students(cohort, AllocationOptions(c_score_target=Decimal(0)))
+        result = allocate_students(cohort, AllocationOptions(use_c_score=True, c_score_target=Decimal(0)))
         self.assertTrue(all(m['high_penalty'] == 0 for m in result.metrics))
         self.assertTrue(all(len({s.ethnicity for s in team}) == 1 for team in result.teams))
 
@@ -240,7 +247,7 @@ class AllocationTests(TestCase):
             'last_name': ['', 'a' * 51, 12],
             'email': ['', 'invalid', 'a@b', 'a b@example.org', 'a' * 255, None],
             'committed': [None, 1, 'yes'],
-            'c_score': ['bad', -1, 101, True, None, Decimal('NaN'), float('inf'), Decimal('60.001'), Decimal('1e-1000000')],
+            'c_score': ['bad', -1, 101, True, Decimal('NaN'), float('inf'), Decimal('60.001'), Decimal('1e-1000000')],
             'gender': ['woman', '1', None, -1, 4, True, 1.0], 'workload': ['high', '1', None, -1, 4, True, 1.0],
             'ethnicity': ['asian', '1', None, -1, 6, False, 1.0],
         }

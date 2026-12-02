@@ -11,6 +11,17 @@ from allocations.tests.allocation_helpers import students
 
 
 class LateAllocationTests(TestCase):
+    def test_unmarked_student_can_fill_vacancy_unless_scores_are_required(self):
+        cohort = students(5)
+        teams = allocate_students(cohort[:4]).teams
+        newcomer = cohort[-1]
+        newcomer.c_score = None
+
+        result = allocate_late_student(teams, newcomer)
+        self.assertEqual(result.teams, ((*teams[0], newcomer),))
+        with self.assertRaisesRegex(AllocationError, 'C-score is required'):
+            allocate_late_student(teams, newcomer, AllocationOptions(use_c_score=True))
+
     def test_direct_placement_chooses_the_best_compatible_vacancy(self):
         for scenario, first_mark, second_high_mark, destination in (
             ('smallest penalty increase', 43, 80, 2),
@@ -27,7 +38,7 @@ class LateAllocationTests(TestCase):
 
                 expected = [tuple(team) for team in teams]
                 expected[destination] += (cohort[-1],)
-                result = allocate_late_student(teams, cohort[-1])
+                result = allocate_late_student(teams, cohort[-1], AllocationOptions(use_c_score=True))
 
                 self.assertEqual(result.teams, tuple(expected))
 
@@ -39,7 +50,7 @@ class LateAllocationTests(TestCase):
         for member in (*expected_moves, newcomer):
             member.c_score = Decimal(90)
 
-        result = allocate_late_student(teams, newcomer)
+        result = allocate_late_student(teams, newcomer, AllocationOptions(use_c_score=True))
 
         self.assertEqual(result.teams[-1], (newcomer, *expected_moves))
         for original, updated, moved in zip(teams, result.teams[:-1], expected_moves, strict=True):
@@ -81,7 +92,7 @@ class LateAllocationTests(TestCase):
         teams = [cohort[:6], cohort[6:12], cohort[12:18]]
         for index in (5, 11, 17, 18):
             cohort[index].c_score = Decimal(90)
-        options = AllocationOptions(min_team_size=4, max_team_size=6)
+        options = AllocationOptions(use_c_score=True, min_team_size=4, max_team_size=6)
 
         result = allocate_late_student(teams, cohort[-1], options)
 
