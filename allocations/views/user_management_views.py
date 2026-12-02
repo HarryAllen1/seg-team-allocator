@@ -5,12 +5,23 @@ from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from allocations.forms import PasswordForm, ProfileForm, UserCreateForm, UserUpdateForm
 from allocations.models import User
 
 USERS_PER_PAGE = 10
+
+# Sort options shown in the users list: the value in the URL, its label, and the fields to order by.
+USER_SORTS = {
+    'username': ('Username A to Z', ['username']),
+    '-username': ('Username Z to A', ['-username']),
+    'name': ('Name A to Z', ['last_name', 'first_name']),
+    '-name': ('Name Z to A', ['-last_name', '-first_name']),
+    'email': ('Email A to Z', ['email']),
+    '-email': ('Email Z to A', ['-email']),
+}
 
 
 def superuser_required(view_function):
@@ -65,10 +76,29 @@ def password(request):
 
 @superuser_required
 def user_list(request):
-    """Show a list of all users, a page at a time."""
-    paginator = Paginator(User.objects.all(), USERS_PER_PAGE)
+    """Show a list of users, a page at a time, optionally searched and sorted."""
+    users = User.objects.all()
+    query = request.GET.get('q', '').strip()
+    if query:
+        users = users.filter(
+            Q(username__icontains=query)
+            | Q(first_name__icontains=query)
+            | Q(last_name__icontains=query)
+            | Q(email__icontains=query)
+        )
+    sort = request.GET.get('sort', 'name')
+    if sort not in USER_SORTS:
+        sort = 'name'
+    # The id is a final tie-breaker, so users that sort equally always keep the same order.
+    users = users.order_by(*USER_SORTS[sort][1], 'id')
+    paginator = Paginator(users, USERS_PER_PAGE)
     page = paginator.get_page(request.GET.get('page'))
-    return render(request, 'user_list.html', {'page': page})
+    return render(request, 'user_list.html', {
+        'page': page,
+        'query': query,
+        'sort': sort,
+        'sort_options': [(key, label) for key, (label, _) in USER_SORTS.items()],
+    })
 
 
 @superuser_required

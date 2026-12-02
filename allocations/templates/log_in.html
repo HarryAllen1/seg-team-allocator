@@ -1,11 +1,20 @@
 {% extends 'base.html' %}
 
 {% block content %}
-  <h1>Log in</h1>
-  <form method="post" action="{% url 'log_in' %}">
-    {% csrf_token %}
-    {% include 'partials/form.html' %}
-    <button type="submit" class="btn btn-primary">Log in</button>
-  </form>
-  <p class="mt-3">New student? <a href="{% url 'register' %}">Register here</a>.</p>
+  <div class="row justify-content-center">
+    <div class="col-md-8 col-lg-5">
+      <div class="card bg-body-secondary">
+        <div class="card-body p-4">
+          <h1 class="h3 mb-4 text-center">Log in</h1>
+          <form method="post" action="{% url 'log_in' %}">
+            {% csrf_token %}
+            {% include 'partials/form.html' %}
+            <button type="submit" class="btn btn-primary w-100">Log in</button>
+          </form>
+
+          <p class="mt-3">New student? <a href="{% url 'register' %}">Register here</a>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
 {% endblock %}

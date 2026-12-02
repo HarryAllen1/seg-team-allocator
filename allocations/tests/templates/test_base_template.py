@@ -29,6 +29,12 @@ class BaseTemplateTestCase(TestCase):
             reverse('user_delete', args=[self.user.id]),
         ]
 
+    def navbar_of(self, url):
+        """Return the HTML of the menu bar on the page at url."""
+        html = self.client.get(url).content.decode()
+        start = html.index('<nav class="navbar')
+        return html[start:html.index('</nav>', start)]
+
     def test_logged_out_pages_extend_base_template(self):
         for url in [reverse('home'), reverse('log_in')]:
             with self.subTest(url=url):
@@ -79,7 +85,7 @@ class BaseTemplateTestCase(TestCase):
         response = self.client.get(reverse('dashboard'))
         self.assertContains(response, f'href="{reverse("dashboard")}"')
         self.assertContains(response, f'href="{reverse("profile")}"')
-        self.assertContains(response, f'href="{reverse("password")}"')
+        self.assertNotContains(response, f'href="{reverse("password")}"')
         self.assertContains(response, 'Log out')
         self.assertNotContains(response, f'href="{reverse("user_list")}"')
         self.assertNotContains(response, f'href="{reverse("log_in")}"')
@@ -89,9 +95,25 @@ class BaseTemplateTestCase(TestCase):
         response = self.client.get(reverse('dashboard'))
         self.assertContains(response, f'href="{reverse("dashboard")}"')
         self.assertContains(response, f'href="{reverse("profile")}"')
-        self.assertContains(response, f'href="{reverse("password")}"')
+        self.assertNotContains(response, f'href="{reverse("password")}"')
         self.assertContains(response, f'href="{reverse("user_list")}"')
         self.assertContains(response, 'Log out')
+
+    def test_menu_has_no_password_option(self):
+        for user in [self.user, self.superuser]:
+            self.client.force_login(user)
+            # The profile page links to the password page below the menu,
+            # so only the menu itself is checked.
+            for url in [reverse('dashboard'), reverse('profile'), reverse('password')]:
+                with self.subTest(user=user.username, url=url):
+                    navbar = self.navbar_of(url)
+                    self.assertNotIn(f'href="{reverse("password")}"', navbar)
+                    self.assertNotIn('>Password<', navbar)
+
+    def test_menu_username_links_to_profile(self):
+        self.client.force_login(self.user)
+        navbar = self.navbar_of(reverse('dashboard'))
+        self.assertIn(f'href="{reverse("profile")}">johndoe</a>', navbar)
 
     def test_log_out_menu_option_is_a_post_form(self):
         self.client.force_login(self.user)

@@ -55,6 +55,11 @@ class ProfileViewTestCase(TestCase):
         self.assertContains(response, 'value="Doe"')
         self.assertContains(response, 'value="johndoe@example.org"')
 
+    def test_profile_has_change_password_button(self):
+        self.client.force_login(self.user)
+        response = self.client.get(self.url)
+        self.assertContains(response, f'href="{reverse("password")}">Change password</a>')
+
     def test_successful_profile_update(self):
         self.client.force_login(self.user)
         response = self.client.post(self.url, self.data, follow=True)
