@@ -30,7 +30,7 @@
       <tbody>
         {% for project in projects %}
           <tr>
-            <td>{{ project.name }}</td>
+            <td><a href="{% url 'project_detail' project.id %}">{{ project.name }}</a></td>
             <td>{{ project.created_by.username }}</td>
             <td>{{ project.created_at }}</td>
           </tr>

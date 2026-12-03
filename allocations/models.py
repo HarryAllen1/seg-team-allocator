@@ -88,6 +88,11 @@ class Project(models.Model):
         on_delete=models.CASCADE,
         related_name='projects',
     )
+    members = models.ManyToManyField(
+        User,
+        related_name='member_projects',
+        blank=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

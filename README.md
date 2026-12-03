@@ -34,8 +34,9 @@ Students can create their own account from the home page. Student accounts can
 view and update only their own profile; cohort import and allocation export are
 restricted to superusers.
 
-Signed-in users can create projects from the Projects page. Projects currently
-store their name, creator, and creation time; cohort and team data remain global.
+Signed-in users can create projects from the Projects page. A project detail
+page lists its assigned users; only its creator can change its name, manage its
+members, or delete it. Cohort and team data remain global for now.
 
 Run `python manage.py unseed` to delete all users again.
 
