@@ -63,6 +63,17 @@
           </button>
         </form>
       </div>
+      {% if has_teams %}
+        <div class="col-lg-6">
+          <div class="card card-body bg-body-secondary h-100">
+            <h2 class="h5">Export allocation</h2>
+            <p>Download this project's assigned teams as a CSV file.</p>
+            <a class="btn btn-primary align-self-start" href="{% url 'export_project_allocation' project.id %}">
+              Download CSV
+            </a>
+          </div>
+        </div>
+      {% endif %}
     </div>
     <button type="button" class="btn btn-outline-danger mb-4" data-bs-toggle="modal" data-bs-target="#delete-project-{{ project.id }}">
       Delete project

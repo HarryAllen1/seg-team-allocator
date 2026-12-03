@@ -242,6 +242,27 @@ class ProjectDetailViewTestCase(TestCase):
 
         self.assertContains(response, 'Regenerate teams')
 
+    def test_creator_sees_csv_download_after_teams_are_assigned(self):
+        self.project.teams.create(name='Team 1')
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(
+            response,
+            reverse('export_project_allocation', args=[self.project.id]),
+        )
+
+    def test_creator_does_not_see_csv_download_before_teams_are_assigned(self):
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertNotContains(
+            response,
+            reverse('export_project_allocation', args=[self.project.id]),
+        )
+
     def test_add_users_form_only_offers_users_not_already_added(self):
         self.project.members.add(self.member)
         self.client.force_login(self.creator)

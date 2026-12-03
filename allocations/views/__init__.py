@@ -5,7 +5,7 @@ other code can keep using them as views.home, views.user_list, and so on.
 """
 
 from .cohort_views import upload_cohort
-from .export_views import export_allocation
+from .export_views import export_allocation, export_project_allocation
 from .project_views import (
     project_assign_teams,
     project_delete,
@@ -30,6 +30,7 @@ from .user_management_views import (
 __all__ = [
     "dashboard",
     "export_allocation",
+    "export_project_allocation",
     "home",
     "log_in",
     "log_out",

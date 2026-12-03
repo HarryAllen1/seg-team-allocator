@@ -24,6 +24,11 @@ urlpatterns = [
         name='project_assign_teams',
     ),
     path(
+        'projects/<int:project_id>/teams/export/',
+        views.export_project_allocation,
+        name='export_project_allocation',
+    ),
+    path(
         'projects/<int:project_id>/members/<int:user_id>/remove/',
         views.project_remove_member,
         name='project_remove_member',
