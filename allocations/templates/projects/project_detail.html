@@ -64,10 +64,29 @@
         </form>
       </div>
     </div>
-    <form method="post" action="{% url 'project_delete' project.id %}" class="mb-4">
-      {% csrf_token %}
-      <button type="submit" class="btn btn-outline-danger">Delete project</button>
-    </form>
+    <button type="button" class="btn btn-outline-danger mb-4" data-bs-toggle="modal" data-bs-target="#delete-project-{{ project.id }}">
+      Delete project
+    </button>
+    <div class="modal fade" id="delete-project-{{ project.id }}" tabindex="-1" aria-labelledby="delete-project-title-{{ project.id }}" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2 class="modal-title fs-5" id="delete-project-title-{{ project.id }}">Delete {{ project.name }}?</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            This will permanently delete this project, its teams, and its member assignments.
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <form method="post" action="{% url 'project_delete' project.id %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-danger">Delete project</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
   {% endif %}
 
   {% if is_creator %}
@@ -84,12 +103,7 @@
                 <td>{{ member.get_full_name }}</td>
                 <td>{{ member.username }}{% if member.pk == request.user.pk %} <span class="text-body-secondary">(you)</span>{% endif %}</td>
                 <td>{{ member.email }}</td>
-                <td>
-                  <form method="post" action="{% url 'project_remove_member' project.id member.id %}">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
-                  </form>
-                </td>
+                <td>{% include 'projects/_remove_member_confirmation.html' %}</td>
               </tr>
             {% endfor %}
           </tbody>
@@ -111,12 +125,7 @@
                 <td>{{ member.get_full_name }}</td>
                 <td>{{ member.username }}{% if member.pk == request.user.pk %} <span class="text-body-secondary">(you)</span>{% endif %}</td>
                 <td>{{ member.email }}</td>
-                <td>
-                  <form method="post" action="{% url 'project_remove_member' project.id member.id %}">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
-                  </form>
-                </td>
+                <td>{% include 'projects/_remove_member_confirmation.html' %}</td>
               </tr>
             {% endfor %}
           </tbody>

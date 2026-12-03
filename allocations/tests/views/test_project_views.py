@@ -282,6 +282,18 @@ class ProjectDetailViewTestCase(TestCase):
         self.assertFalse(self.project.members.filter(pk=self.member.pk).exists())
         self.assertFalse(team.members.filter(pk=self.member.pk).exists())
 
+    def test_remove_member_button_opens_a_confirmation_modal(self):
+        self.project.members.add(self.member)
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'data-bs-toggle="modal"')
+        self.assertContains(response, 'Remove member?')
+        self.assertContains(response, 'data-bs-dismiss="modal"')
+        self.assertContains(response, 'name="csrfmiddlewaretoken"')
+        self.assertContains(response, 'This will remove member from Research project')
+
     def test_project_creator_can_remove_themselves(self):
         self.project.members.add(self.creator)
         self.client.force_login(self.creator)
@@ -317,6 +329,17 @@ class ProjectDetailViewTestCase(TestCase):
 
         self.assertRedirects(response, reverse('project_list'))
         self.assertFalse(Project.objects.filter(pk=self.project.id).exists())
+
+    def test_delete_project_button_opens_a_confirmation_modal(self):
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'data-bs-target="#delete-project-')
+        self.assertContains(response, 'Delete Research project?')
+        self.assertContains(response, 'This will permanently delete this project')
+        self.assertContains(response, 'data-bs-dismiss="modal"')
+        self.assertContains(response, 'name="csrfmiddlewaretoken"')
 
     def test_non_creator_cannot_modify_project_name(self):
         self.client.force_login(self.member)

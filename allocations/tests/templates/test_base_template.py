@@ -53,17 +53,20 @@ class BaseTemplateTestCase(TestCase):
         response = self.client.get(reverse('home'))
         self.assertContains(response, 'bootstrap.min.css')
 
-    def test_pages_do_not_contain_javascript(self):
+    def test_pages_load_the_bootstrap_javascript_bundle(self):
         self.client.force_login(self.superuser)
         for url in self.page_urls():
             with self.subTest(url=url):
                 response = self.client.get(url)
-                self.assertNotContains(response, '<script')
+                self.assertContains(
+                    response,
+                    'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js',
+                )
 
-    def test_templates_do_not_contain_javascript(self):
+    def test_templates_do_not_contain_inline_javascript(self):
         for template in TEMPLATES_FOLDER.rglob('*.html'):
             with self.subTest(template=template.name):
-                self.assertNotIn('<script', template.read_text())
+                self.assertNotIn('<script>', template.read_text())
 
     def test_application_has_no_javascript_files(self):
         app_folder = Path(settings.BASE_DIR) / 'allocations'
