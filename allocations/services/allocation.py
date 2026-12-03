@@ -26,10 +26,13 @@ class AllocationOptions:
     use_gender: bool = True
     use_workload: bool = True
     use_ethnicity: bool = True
-    use_c_score: bool = True
+    use_c_score: bool = False
     commitment_mode: str = 'hard'
     min_team_size: int = 4
     max_team_size: int = 5
+
+
+DEFAULT_ALLOCATION_OPTIONS = AllocationOptions()
 
 
 @dataclass(frozen=True)
@@ -79,7 +82,7 @@ def c_score(user: User) -> Decimal | None:
     return mark if mark is None or isinstance(mark, Decimal) else Decimal(str(mark))
 
 
-def validate_students(students: Iterable[User]) -> list[User]:
+def validate_students(students: Iterable[User], *, require_c_score: bool = False) -> list[User]:
     try:
         students = iter(students)
     except TypeError:
@@ -114,6 +117,10 @@ def validate_students(students: Iterable[User]) -> list[User]:
         validated.append(student)
     if not validated:
         raise AllocationError('The cohort is empty. Provide at least one student.')
+    if require_c_score:
+        for student in validated:
+            if student.c_score is None:
+                raise AllocationError(f'{normalized_email(student)}: C-score is required when prior attainment is considered.')
     return validated
 
 
@@ -245,16 +252,17 @@ def _improve_teams(teams, options, cohort_gender_counts):
     return teams, True
 
 
-def allocate_students(students: Iterable[User], options: AllocationOptions = AllocationOptions()) -> AllocationResult:
+def count_genders(students):
+    return Counter(s.gender for s in students if s.gender != Gender.NOT_PROVIDED)
+
+
+def allocate_students(students: Iterable[User], options: AllocationOptions = DEFAULT_ALLOCATION_OPTIONS) -> AllocationResult:
     options = validate_options(options)
-    students = validate_students(students)
-    for student in students:
-        if options.use_c_score and student.c_score is None:
-            raise AllocationError(f'{normalized_email(student)}: C-score is required when prior attainment is considered.')
+    students = validate_students(students, require_c_score=options.use_c_score)
+    cohort_gender_counts = count_genders(students) if options.use_gender else None
     teams = []
     search_limited = False
     initial_groups = []
-    cohort_gender_counts = Counter(s.gender for s in students if s.gender != Gender.NOT_PROVIDED)
     # check every group can form teams before beginning to work on swaps
     if options.commitment_mode == 'hard':
         for committed in (True, False):
@@ -267,11 +275,14 @@ def allocate_students(students: Iterable[User], options: AllocationOptions = All
         improved, limited = _improve_teams(initial, options, cohort_gender_counts)
         teams.extend(improved)
         search_limited = search_limited or limited
-    teams = tuple(tuple(sorted(team, key=normalized_email)) for team in teams)
+    ordered_teams = (sorted(team, key=normalized_email) for team in teams)
+    return build_allocation_result(ordered_teams, options, cohort_gender_counts, search_limited)
+
+
+def build_allocation_result(teams, options, cohort_gender_counts, search_limited):
+    teams = tuple(tuple(team) for team in teams)
     metrics = tuple(team_metrics(team, options, cohort_gender_counts) for team in teams)
     warnings = allocation_warnings(metrics, options)
-    if search_limited:
-        warnings.append('The improvement search reached its limit. Further improvements may be possible.')
     return AllocationResult(teams, metrics, tuple(warnings), search_limited)
 
 
@@ -281,11 +292,11 @@ def allocation_warnings(metrics, options):
         if metric['c_score_exceeded']:
             warnings.append(f'Team {number}: C-score spread {metric["c_score_spread"]} exceeds the target {options.c_score_target}.')
         if metric['gender_issues']:
-            warnings.append(f'Team {number}: gender preference unmet for {", ".join(metric["gender_issues"])}.')
+            warnings.append(f'Team {number}: gender preference doesnt meet for {", ".join(metric["gender_issues"])}.')
         if metric['mixed_commitment']:
-            warnings.append(f'Team {number}: commitment answers differ.')
+            warnings.append(f'Team {number}: commitment answers are different.')
         if metric['workload_mismatched_pairs']:
-            warnings.append(f'Team {number}: workload answers differ in {metric["workload_mismatched_pairs"]} student pair(s).')
+            warnings.append(f'Team {number}: workload answers are different in {metric["workload_mismatched_pairs"]} student pair(s).')
         if metric['ethnicity_repeated_pairs']:
             warnings.append(f'Team {number}: {metric["ethnicity_repeated_pairs"]} student pair(s) share an ethnicity category.')
     return warnings
