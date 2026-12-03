@@ -144,6 +144,41 @@ class ProjectDetailViewTestCase(TestCase):
         for teammate in teammates:
             self.assertContains(response, teammate.email)
 
+    def test_staff_and_superuser_project_members_are_assigned_to_teams(self):
+        members = [create_user(f'generated{index}') for index in range(1, 4)]
+        staff_member = create_user('staffmember')
+        staff_member.is_staff = True
+        staff_member.save(update_fields=['is_staff'])
+        superuser_member = create_user('supermember', is_superuser=True)
+        members.extend((staff_member, superuser_member))
+        self.project.members.add(*members)
+        self.client.force_login(self.creator)
+
+        assign_response = self.client.post(
+            reverse('project_assign_teams', args=[self.project.id]),
+        )
+        self.assertRedirects(assign_response, self.url)
+        self.assertEqual(
+            sum(team.members.count() for team in self.project.teams.all()),
+            len(members),
+        )
+
+        self.client.force_login(staff_member)
+        staff_response = self.client.get(self.url)
+        self.assertContains(staff_response, staff_member.email)
+        self.assertNotContains(
+            staff_response,
+            'The project creator has not yet assigned teams.',
+        )
+
+        self.client.force_login(superuser_member)
+        superuser_response = self.client.get(self.url)
+        self.assertContains(superuser_response, superuser_member.email)
+        self.assertNotContains(
+            superuser_response,
+            'The project creator has not yet assigned teams.',
+        )
+
     def test_user_in_project_team_can_view_team_without_project_membership(self):
         self.project.members.add(self.member)
         team = ProjectTeam.objects.create(project=self.project, name='Team 1')

@@ -132,10 +132,10 @@ def project_assign_teams(request, project_id):
     """Assign or regenerate the teams for a project using the current allocator."""
     project = _project_for_creator(request, project_id)
     existing_teams = project.teams.exists()
-    students = project.members.filter(is_staff=False, is_superuser=False)
+    members = project.members.all()
 
     try:
-        allocation = allocate_students(students)
+        allocation = allocate_students(members)
     except AllocationError as error:
         messages.error(request, f'Teams were not assigned: {error}')
         return redirect('project_detail', project_id=project.pk)
