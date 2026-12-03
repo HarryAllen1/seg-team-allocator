@@ -20,6 +20,7 @@ class BaseTemplateTestCase(TestCase):
         """The URL of every page of the application."""
         return [
             reverse('dashboard'),
+            reverse('project_list'),
             reverse('profile'),
             reverse('password'),
             reverse('user_list'),
@@ -84,6 +85,7 @@ class BaseTemplateTestCase(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(reverse('dashboard'))
         self.assertContains(response, f'href="{reverse("dashboard")}"')
+        self.assertContains(response, f'href="{reverse("project_list")}"')
         self.assertContains(response, f'href="{reverse("profile")}"')
         self.assertNotContains(response, f'href="{reverse("password")}"')
         self.assertContains(response, 'Log out')
@@ -94,6 +96,7 @@ class BaseTemplateTestCase(TestCase):
         self.client.force_login(self.superuser)
         response = self.client.get(reverse('dashboard'))
         self.assertContains(response, f'href="{reverse("dashboard")}"')
+        self.assertContains(response, f'href="{reverse("project_list")}"')
         self.assertContains(response, f'href="{reverse("profile")}"')
         self.assertNotContains(response, f'href="{reverse("password")}"')
         self.assertContains(response, f'href="{reverse("user_list")}"')

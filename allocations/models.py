@@ -77,3 +77,21 @@ class Team(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class Project(models.Model):
+    """A project workspace created by a user."""
+
+    name = models.CharField('project name', max_length=150)
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='projects',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ['name']
+
+    def __str__(self):
+        return self.name

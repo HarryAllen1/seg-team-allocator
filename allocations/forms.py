@@ -8,7 +8,7 @@ from django.contrib.auth.forms import (
     UserCreationForm,
 )
 
-from .models import User
+from .models import Project, User
 
 
 class BootstrapFormMixin:
@@ -137,6 +137,15 @@ class UserUpdateForm(BootstrapFormMixin, UserEmailFormMixin, forms.ModelForm):
             'committed',
             'workload',
         ]
+
+
+class ProjectForm(BootstrapFormMixin, forms.ModelForm):
+    """Create or update a project."""
+
+    class Meta:
+        model = Project
+        fields: ClassVar[list[str]] = ['name']
+
 
 # Rejects a name that does not end in .csv and a file larger than 2 MB, with a readable message
 # (Note: File size is not too necessary and may be removed)

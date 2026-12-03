@@ -17,6 +17,10 @@
             <a class="btn rounded-pill border {% if request.resolver_match.url_name == 'dashboard' %}bg-light text-dark border-light{% else %}bg-secondary-subtle text-secondary-emphasis border-secondary-subtle{% endif %}"
                href="{% url 'dashboard' %}">Dashboard</a>
           </li>
+          <li class="nav-item">
+            <a class="btn rounded-pill border {% if request.resolver_match.url_name == 'project_list' %}bg-light text-dark border-light{% else %}bg-secondary-subtle text-secondary-emphasis border-secondary-subtle{% endif %}"
+               href="{% url 'project_list' %}">Projects</a>
+          </li>
           {% if user.is_superuser %}
           <li class="nav-item">
             <a class="btn rounded-pill border {% if request.resolver_match.url_name == 'upload_cohort' %}bg-light text-dark border-light{% else %}bg-secondary-subtle text-secondary-emphasis border-secondary-subtle{% endif %}"
