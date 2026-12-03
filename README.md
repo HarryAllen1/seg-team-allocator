@@ -48,6 +48,10 @@ Run `python manage.py unseed` to delete all users again.
 Run all tests with `python manage.py test`. You can also run a part of them,
 for example `python manage.py test allocations.tests.views`.
 
+The project lifecycle integration test exercises project creation, member
+assignment, team allocation, member visibility, CSV export and project deletion.
+Run it with `python manage.py test allocations.tests.test_project_workflow`.
+
 [Coverage.py](https://coverage.readthedocs.io/) measures which parts of the
 code the tests run. Its settings are in `.coveragerc`.
 
