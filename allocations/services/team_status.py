@@ -10,7 +10,8 @@ from allocations.services.amendments import AmendmentOutcome, violation_keys
 
 # The rules saved teams are checked against, when moving students and on the allocations page.
 # Team size is hard (4 to 5 students). Gender is soft, as the allocator only prefers it.
-# The ethnicity and C-score rules are not included yet, and need further review.
+# The ethnicity and C score rules are not included yet and need further review.
+# --- Maylin and Vivash ---
 POLICIES = [TeamSizePolicy(min_size=4, max_size=5), GenderPolicy(is_hard=False)]
 
 STUDENT_FIELDS = ('first_name', 'last_name', 'email', 'gender', 'ethnicity', 'c_score')

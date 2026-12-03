@@ -45,7 +45,7 @@ class ExportAllocationViewTestCase(TestCase):
         self.assertEqual(self.get_lines()[0], 'first_name,last_name,email,team')
 
     def test_file_has_one_line_per_student(self):
-        expected = User.objects.filter(is_staff=False).count()
+        expected = User.objects.filter(is_staff=False, is_superuser=False).count()
         self.assertEqual(len(self.get_lines()), expected + 1)
 
     def test_imported_students_are_in_the_file(self):

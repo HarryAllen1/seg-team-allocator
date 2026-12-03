@@ -7,7 +7,7 @@ from allocations.tests.views.superuser_view_tests import SuperuserOnlyViewTests
 
 
 class AllocationsAccessTestCase(SuperuserOnlyViewTests, TestCase):
-    """Only superusers may see the allocations page."""
+    """Students may not see the allocations page."""
 
     def setUp(self):
         self.url = reverse('allocations')

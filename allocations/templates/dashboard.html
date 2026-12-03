@@ -4,7 +4,7 @@
 <h1 class="h3 mb-3">Dashboard</h1>
 <p class="text-body-secondary">Welcome, {{ user.first_name }}. You are logged in as {{ user.username }}.</p>
 
-{% if is_student %}
+{% if user.is_student %}
 <div class="card bg-primary-subtle border-primary-subtle mb-4">
   <div class="card-body">
     <h2 class="h6">Your team</h2>
@@ -66,13 +66,11 @@
   </div>
 </div>
 
-{% if user.is_superuser %}
 <div class="card bg-body-secondary text-center mb-4">
   <div class="card-body py-4">
     <a class="fs-4 text-body text-decoration-none stretched-link" href="{% url 'allocations' %}">View allocations</a>
   </div>
 </div>
-{% endif %}
 
 <div class="row g-3 mb-4">
   <div class="col-md-6">
@@ -108,7 +106,6 @@
   </div>
 </div>
 
-{% if user.is_superuser %}
 <div class="row g-3">
   <div class="col-md-6">
     <div class="card bg-body-secondary h-100">
@@ -129,7 +126,6 @@
     </div>
   </div>
 </div>
-{% endif %}
 {% endif %}
 
 {% endblock %}

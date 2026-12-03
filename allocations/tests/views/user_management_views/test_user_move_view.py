@@ -1,14 +1,14 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from allocations.models import User
+from allocations.models import Team, User
 from allocations.tests.helpers import create_superuser, create_user, messages_in
 from allocations.tests.team_helpers import create_team
 from allocations.tests.views.superuser_view_tests import SuperuserOnlyViewTests
 
 
 class UserMoveAccessTestCase(SuperuserOnlyViewTests, TestCase):
-    """Only superusers may use the move page."""
+    """Students may not use the move page."""
 
     def setUp(self):
         self.team = create_team('alpha', 4)
@@ -55,10 +55,10 @@ class UserMovePageTestCase(TestCase):
     def test_unknown_team_gets_404(self):
         self.assertEqual(self.client.post(self.url, {'team': 9999}).status_code, 404)
 
-    def test_user_page_has_a_move_button(self):
+    def test_user_page_has_a_change_team_button(self):
         response = self.client.get(reverse('user_detail', kwargs={'user_id': self.student.id}))
-        self.assertContains(response, 'Move to team')
-        self.assertNotContains(response, 'Add to a team')
+        self.assertContains(response, 'Change team')
+        self.assertNotContains(response, 'Choose team')
 
 
 class UserMoveTestCase(TestCase):
@@ -125,10 +125,14 @@ class UserAddToTeamTestCase(TestCase):
     def add(self, team, **extra):
         return self.client.post(self.url, {'team': team.id, **extra}, follow=True)
 
-    def test_user_page_has_an_add_button_not_a_move_button(self):
+    def test_user_page_has_an_add_button_not_a_change_team_button(self):
         response = self.client.get(reverse('user_detail', kwargs={'user_id': self.student.id}))
-        self.assertContains(response, 'Add to a team')
-        self.assertNotContains(response, 'Move to team')
+        self.assertContains(response, 'Choose team')
+        self.assertNotContains(response, 'Change team')
+
+    def test_page_says_when_there_are_no_teams(self):
+        Team.objects.all().delete()
+        self.assertContains(self.client.get(self.url), 'There are no teams yet. Run the allocation first.')
 
     def test_page_offers_every_team_with_an_add_button(self):
         response = self.client.get(self.url)
@@ -162,4 +166,4 @@ class UserAddToTeamTestCase(TestCase):
     def test_user_page_of_staff_account_has_no_add_button(self):
         staff = create_user('staff', is_superuser=True)
         response = self.client.get(reverse('user_detail', kwargs={'user_id': staff.id}))
-        self.assertNotContains(response, 'Add to a team')
+        self.assertNotContains(response, 'Choose team')

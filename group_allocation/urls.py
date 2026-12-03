@@ -18,8 +18,7 @@ urlpatterns = [
     path('users/<int:user_id>/update/', views.user_update, name='user_update'),
     path('users/<int:user_id>/delete/', views.user_delete, name='user_delete'),
     path('users/<int:user_id>/move/', views.user_move, name='user_move'),
-
-    #Export URL
+    path('users/<int:user_id>/auto_assign/', views.user_auto_assign, name='user_auto_assign'),
     path('export_allocation/', views.export_allocation, name='export_allocation'),
     path('cohort/upload/', views.upload_cohort, name='upload_cohort'),
     path('allocations/', views.allocations, name='allocations'),

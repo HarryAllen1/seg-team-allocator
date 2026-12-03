@@ -57,10 +57,9 @@ def log_out(request):
 def dashboard(request):
     """Show staff the cohort statistics, and a student their own team."""
     user = request.user
-    if not (user.is_staff or user.is_superuser):
+    if user.is_student:
         team = user.teams.first()
         return render(request, 'dashboard.html', {
-            'is_student': True,
             'team': team,
             'members': team.members.all() if team else [],
         })

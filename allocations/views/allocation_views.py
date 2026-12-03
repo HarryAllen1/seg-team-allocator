@@ -3,10 +3,10 @@
 from django.shortcuts import render
 
 from allocations.services.team_status import team_statuses
-from allocations.views.user_management_views import superuser_required
+from allocations.views.user_management_views import staff_required
 
 
-@superuser_required
+@staff_required
 def allocations(request):
     """Show every team, coloured green, amber or red by how well it follows the rules."""
     return render(request, 'allocations.html', {'statuses': team_statuses()})

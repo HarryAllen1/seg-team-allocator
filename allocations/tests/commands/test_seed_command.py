@@ -27,13 +27,13 @@ class SeedCommandTestCase(TestCase):
         self.assertTrue(user.is_staff)
         self.assertTrue(user.check_password('Allocation123'))
 
-    def test_seed_creates_normal_user_johndoe(self):
+    def test_seed_creates_staff_user_johndoe(self):
         self.seed()
         user = User.objects.get(username='johndoe')
         self.assertEqual(user.get_full_name(), 'John Doe')
         self.assertEqual(user.email, 'johndoe@example.org')
         self.assertFalse(user.is_superuser)
-        self.assertFalse(user.is_staff)
+        self.assertTrue(user.is_staff)
         self.assertTrue(user.check_password('Allocation123'))
 
     def test_janedoe_is_the_only_superuser(self):
@@ -41,10 +41,10 @@ class SeedCommandTestCase(TestCase):
         superusers = User.objects.filter(is_superuser=True)
         self.assertEqual([user.username for user in superusers], ['janedoe'])
 
-    def test_only_superusers_are_staff(self):
+    def test_only_janedoe_and_johndoe_are_staff(self):
         self.seed()
-        staff = User.objects.filter(is_staff=True)
-        self.assertEqual([user.username for user in staff], ['janedoe'])
+        staff = User.objects.filter(is_staff=True).order_by('username')
+        self.assertEqual([user.username for user in staff], ['janedoe', 'johndoe'])
 
     def test_seed_creates_sample_users(self):
         self.seed()

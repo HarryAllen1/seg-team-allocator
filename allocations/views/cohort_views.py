@@ -7,14 +7,14 @@ from allocations.forms import CohortUploadForm
 from allocations.services.cohort_store import save_students
 from allocations.services.csv_import import parse_cohort_csv
 from allocations.services.marks_import import merge_marks, parse_marks_csv
-from allocations.views.user_management_views import superuser_required
+from allocations.views.user_management_views import staff_required
 
 # Show at most this many problems on screen. The total is always shown.
 MAX_ISSUES_SHOWN = 100
 REPORT_SESSION_KEY = 'cohort_import_report'
 
 
-@superuser_required
+@staff_required
 def upload_cohort(request):
     """Let a user upload a registrations CSV file, and optionally a marks file, and import the students."""
     file_results = []  # (title, result) for the files that were uploaded, to show their problems
