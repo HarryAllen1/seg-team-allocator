@@ -58,9 +58,13 @@
               Use the current allocation algorithm to assign project members to teams.
             {% endif %}
           </p>
-          <button type="submit" class="btn btn-primary align-self-start">
-            {% if has_teams %}Regenerate teams{% else %}Assign teams{% endif %}
-          </button>
+          {% if has_teams %}
+            <button type="button" class="btn btn-primary align-self-start" data-bs-toggle="modal" data-bs-target="#regenerate-teams-{{ project.id }}">
+              Regenerate teams
+            </button>
+          {% else %}
+            <button type="submit" class="btn btn-primary align-self-start">Assign teams</button>
+          {% endif %}
         </form>
       </div>
       {% if has_teams %}
@@ -75,6 +79,28 @@
         </div>
       {% endif %}
     </div>
+    {% if has_teams %}
+      <div class="modal fade" id="regenerate-teams-{{ project.id }}" tabindex="-1" aria-labelledby="regenerate-teams-title-{{ project.id }}" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h2 class="modal-title fs-5" id="regenerate-teams-title-{{ project.id }}">Regenerate teams?</h2>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+              This will replace the current teams for {{ project.name }} with a new allocation.
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+              <form method="post" action="{% url 'project_assign_teams' project.id %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-primary">Regenerate teams</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endif %}
     <button type="button" class="btn btn-outline-danger mb-4" data-bs-toggle="modal" data-bs-target="#delete-project-{{ project.id }}">
       Delete project
     </button>
@@ -113,7 +139,7 @@
               <tr>
                 <td>{{ member.get_full_name }}</td>
                 <td>{{ member.username }}{% if member.pk == request.user.pk %} <span class="text-body-secondary">(you)</span>{% endif %}</td>
-                <td>{{ member.email }}</td>
+                <td><a href="mailto:{{ member.email }}">{{ member.email }}</a></td>
                 <td>{% include 'projects/_remove_member_confirmation.html' %}</td>
               </tr>
             {% endfor %}
@@ -135,7 +161,7 @@
               <tr>
                 <td>{{ member.get_full_name }}</td>
                 <td>{{ member.username }}{% if member.pk == request.user.pk %} <span class="text-body-secondary">(you)</span>{% endif %}</td>
-                <td>{{ member.email }}</td>
+                <td><a href="mailto:{{ member.email }}">{{ member.email }}</a></td>
                 <td>{% include 'projects/_remove_member_confirmation.html' %}</td>
               </tr>
             {% endfor %}
@@ -155,7 +181,7 @@
             <tr>
               <td>{{ member.get_full_name }}</td>
               <td>{{ member.username }}{% if member.pk == request.user.pk %} <span class="text-body-secondary">(you)</span>{% endif %}</td>
-              <td>{{ member.email }}</td>
+              <td><a href="mailto:{{ member.email }}">{{ member.email }}</a></td>
             </tr>
           {% endfor %}
         </tbody>

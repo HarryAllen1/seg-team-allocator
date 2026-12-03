@@ -39,7 +39,7 @@ class ExportProjectAllocationViewTestCase(TestCase):
         self.assertEqual(response['Content-Type'], 'text/csv')
         self.assertEqual(
             response['Content-Disposition'],
-            f'attachment; filename="project-{self.project.id}-allocation.csv"',
+            'attachment; filename="research-project-allocation.csv"',
         )
         self.assertEqual(rows[0], ['first_name', 'last_name', 'email', 'team'])
         self.assertEqual(rows[1], [
@@ -48,6 +48,30 @@ class ExportProjectAllocationViewTestCase(TestCase):
             self.member.email,
             self.team.name,
         ])
+
+    def test_project_name_is_cleaned_for_the_download_filename(self):
+        self.project.name = 'Research / Project: 2026!'
+        self.project.save()
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(
+            response['Content-Disposition'],
+            'attachment; filename="research-project-2026-allocation.csv"',
+        )
+
+    def test_name_without_slug_characters_uses_a_safe_fallback_filename(self):
+        self.project.name = '研究'
+        self.project.save()
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(
+            response['Content-Disposition'],
+            f'attachment; filename="project-{self.project.id}-allocation.csv"',
+        )
 
     def test_export_contains_only_teams_from_requested_project(self):
         other_creator = create_user('othercreator')
@@ -63,4 +87,3 @@ class ExportProjectAllocationViewTestCase(TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[1][2], self.member.email)
         self.assertNotIn(other_member.email, response.content.decode())
-

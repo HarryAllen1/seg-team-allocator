@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils.text import slugify
 
 from allocations.csv_processing import write_csv
 from allocations.models import Project, User
@@ -40,6 +41,7 @@ def export_project_allocation(request, project_id):
         raise PermissionDenied
 
     response = HttpResponse(content_type='text/csv')
-    response['Content-Disposition'] = f'attachment; filename="project-{project.pk}-allocation.csv"'
+    project_slug = slugify(project.name) or f'project-{project.pk}'
+    response['Content-Disposition'] = f'attachment; filename="{project_slug}-allocation.csv"'
     write_csv(response, project_allocation_rows(project))
     return response

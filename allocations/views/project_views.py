@@ -40,21 +40,19 @@ def project_detail(request, project_id):
         Project.objects.select_related('created_by').prefetch_related('members'),
         pk=project_id,
     )
-    is_creator = project.created_by == request.user
-    is_member = project.members.filter(pk=request.user.pk).exists()
-    if not is_creator and not is_member:
+    context = _project_detail_context(project, request.user)
+    if not context['is_creator'] and not context['is_member'] and context['own_team'] is None:
         raise PermissionDenied
 
     return render(
         request,
         'projects/project_detail.html',
-        _project_detail_context(project, request.user),
+        context,
     )
 
 
 def _project_detail_context(project, user, *, project_form=None, members_form=None):
     is_creator = project.created_by == user
-    is_member = project.members.filter(pk=user.pk).exists()
     if is_creator:
         project_form = ProjectForm(instance=project) if project_form is None else project_form
         members_form = ProjectMembersForm(project=project) if members_form is None else members_form
@@ -68,10 +66,12 @@ def _project_detail_context(project, user, *, project_form=None, members_form=No
             pk__in=project.teams.values('members__pk'),
         )
     else:
-        own_team = project.teams.prefetch_related('members').filter(
-            members=user,
-        ).first()
+        own_team = ProjectTeam.objects.filter(
+            project=project,
+            members__pk=user.pk,
+        ).distinct().prefetch_related('members').first()
 
+    is_member = project.members.filter(pk=user.pk).exists() or own_team is not None
     return {
         'project': project,
         'is_creator': is_creator,

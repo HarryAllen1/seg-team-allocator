@@ -125,6 +125,39 @@ class ProjectDetailViewTestCase(TestCase):
         for hidden_member in hidden_members:
             self.assertNotContains(response, hidden_member.email)
 
+    def test_member_assigned_by_project_allocator_can_see_their_allocated_team(self):
+        teammates = [create_user(f'generated{index}') for index in range(1, 4)]
+        self.project.members.add(self.member, *teammates)
+        self.client.force_login(self.creator)
+
+        assign_response = self.client.post(
+            reverse('project_assign_teams', args=[self.project.id]),
+        )
+        self.assertRedirects(assign_response, self.url)
+        self.assertTrue(self.project.teams.filter(members=self.member).exists())
+
+        self.client.force_login(self.member)
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'The project creator has not yet assigned teams.')
+        for teammate in teammates:
+            self.assertContains(response, teammate.email)
+
+    def test_user_in_project_team_can_view_team_without_project_membership(self):
+        self.project.members.add(self.member)
+        team = ProjectTeam.objects.create(project=self.project, name='Team 1')
+        team.members.add(self.member)
+        teammate = create_user('teammate')
+        team.members.add(teammate)
+        self.client.force_login(teammate)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, teammate.email)
+        self.assertContains(response, self.member.email)
+
     def test_creator_can_see_all_project_teams_and_unassigned_members(self):
         assigned_member = create_user('assigned')
         unassigned_member = create_user('unassigned')
@@ -139,6 +172,7 @@ class ProjectDetailViewTestCase(TestCase):
         self.assertContains(response, assigned_member.email)
         self.assertContains(response, 'Not assigned to a team')
         self.assertContains(response, unassigned_member.email)
+        self.assertContains(response, f'href="mailto:{assigned_member.email}"')
 
     def test_project_creator_can_update_project_name(self):
         self.client.force_login(self.creator)
@@ -241,6 +275,9 @@ class ProjectDetailViewTestCase(TestCase):
         response = self.client.get(self.url)
 
         self.assertContains(response, 'Regenerate teams')
+        self.assertContains(response, 'data-bs-target="#regenerate-teams-')
+        self.assertContains(response, 'This will replace the current teams')
+        self.assertContains(response, 'data-bs-dismiss="modal"')
 
     def test_creator_sees_csv_download_after_teams_are_assigned(self):
         self.project.teams.create(name='Team 1')
