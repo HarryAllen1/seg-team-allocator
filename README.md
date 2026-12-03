@@ -36,7 +36,10 @@ restricted to superusers.
 
 Signed-in users can create projects from the Projects page. A project detail
 page lists its assigned users; only its creator can change its name, manage its
-members, or delete it. Cohort and team data remain global for now.
+members, assign or regenerate teams, or delete it. Team assignments are stored
+per project and use the existing allocation algorithm. Only the creator and
+project members can view project details; members see only their own team's
+roster, while the creator can see every team. User and cohort data remain global.
 
 Run `python manage.py unseed` to delete all users again.
 

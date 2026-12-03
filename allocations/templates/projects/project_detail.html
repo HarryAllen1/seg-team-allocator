@@ -47,6 +47,22 @@
           {% endif %}
         </form>
       </div>
+      <div class="col-lg-6">
+        <form method="post" action="{% url 'project_assign_teams' project.id %}" class="card card-body bg-body-secondary h-100">
+          {% csrf_token %}
+          <h2 class="h5">Team allocation</h2>
+          <p>
+            {% if has_teams %}
+              Run the allocator again for the current project members.
+            {% else %}
+              Use the current allocation algorithm to assign project members to teams.
+            {% endif %}
+          </p>
+          <button type="submit" class="btn btn-primary align-self-start">
+            {% if has_teams %}Regenerate teams{% else %}Assign teams{% endif %}
+          </button>
+        </form>
+      </div>
     </div>
     <form method="post" action="{% url 'project_delete' project.id %}" class="mb-4">
       {% csrf_token %}
@@ -54,38 +70,78 @@
     </form>
   {% endif %}
 
-  <h2 class="h5">Project members</h2>
-  <div class="table-responsive">
-    <table class="table table-hover align-middle">
-      <thead>
-        <tr>
-          <th scope="col">Name</th>
-          <th scope="col">Username</th>
-          <th scope="col">Email</th>
-          {% if is_creator %}<th scope="col">Actions</th>{% endif %}
-        </tr>
-      </thead>
-      <tbody>
-        {% for member in project.members.all %}
-          <tr>
-            <td>{{ member.get_full_name }}</td>
-            <td>{{ member.username }}{% if member.pk == request.user.pk %} <span class="text-body-secondary">(you)</span>{% endif %}</td>
-            <td>{{ member.email }}</td>
-            {% if is_creator %}
-              <td>
-                <form method="post" action="{% url 'project_remove_member' project.id member.id %}">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
-                </form>
-              </td>
-            {% endif %}
-          </tr>
-        {% empty %}
-          <tr>
-            <td colspan="{% if is_creator %}4{% else %}3{% endif %}" class="text-body-secondary">No users have been assigned to this project yet.</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  {% if is_creator %}
+    {% for team in project_teams %}
+      <h2 class="h5">{{ team.name }}</h2>
+      <div class="table-responsive mb-4">
+        <table class="table table-hover align-middle">
+          <thead>
+            <tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col">Email</th><th scope="col">Actions</th></tr>
+          </thead>
+          <tbody>
+            {% for member in team.members.all %}
+              <tr>
+                <td>{{ member.get_full_name }}</td>
+                <td>{{ member.username }}{% if member.pk == request.user.pk %} <span class="text-body-secondary">(you)</span>{% endif %}</td>
+                <td>{{ member.email }}</td>
+                <td>
+                  <form method="post" action="{% url 'project_remove_member' project.id member.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% empty %}
+      <p class="text-body-secondary">Teams have not yet been assigned.</p>
+    {% endfor %}
+    {% if unassigned_members %}
+      <h2 class="h5">Not assigned to a team</h2>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle">
+          <thead>
+            <tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col">Email</th><th scope="col">Actions</th></tr>
+          </thead>
+          <tbody>
+            {% for member in unassigned_members %}
+              <tr>
+                <td>{{ member.get_full_name }}</td>
+                <td>{{ member.username }}{% if member.pk == request.user.pk %} <span class="text-body-secondary">(you)</span>{% endif %}</td>
+                <td>{{ member.email }}</td>
+                <td>
+                  <form method="post" action="{% url 'project_remove_member' project.id member.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  {% elif own_team %}
+    <h2 class="h5">{{ own_team.name }}</h2>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col">Email</th></tr>
+        </thead>
+        <tbody>
+          {% for member in own_team.members.all %}
+            <tr>
+              <td>{{ member.get_full_name }}</td>
+              <td>{{ member.username }}{% if member.pk == request.user.pk %} <span class="text-body-secondary">(you)</span>{% endif %}</td>
+              <td>{{ member.email }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-body-secondary">The project creator has not yet assigned teams.</p>
+  {% endif %}
 {% endblock %}

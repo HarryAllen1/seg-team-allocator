@@ -100,3 +100,31 @@ class Project(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class ProjectTeam(models.Model):
+    """A team allocation belonging to one project."""
+
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        related_name='teams',
+    )
+    name = models.CharField(max_length=100)
+    members = models.ManyToManyField(
+        User,
+        related_name='project_teams',
+        blank=True,
+    )
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ['name']
+        constraints: ClassVar[list[models.UniqueConstraint]] = [
+            models.UniqueConstraint(
+                fields=['project', 'name'],
+                name='project_team_name_unique',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.project}: {self.name}'

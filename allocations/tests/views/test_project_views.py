@@ -1,7 +1,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from allocations.models import Project
+from allocations.models import Project, ProjectTeam
 from allocations.tests.helpers import create_user, log_in_url_for
 
 
@@ -85,6 +85,60 @@ class ProjectDetailViewTestCase(TestCase):
         self.assertNotContains(response, 'Update project')
         self.assertNotContains(response, 'Update members')
         self.assertNotContains(response, 'Delete project')
+        self.assertContains(response, 'The project creator has not yet assigned teams.')
+
+    def test_project_member_without_a_team_cannot_see_other_project_members(self):
+        other_member = create_user('othermember')
+        self.project.members.add(self.member, other_member)
+        self.client.force_login(self.member)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'The project creator has not yet assigned teams.')
+        self.assertNotContains(response, other_member.email)
+
+    def test_user_who_is_not_a_project_member_cannot_view_project_details(self):
+        outsider = create_user('outsider')
+        self.client.force_login(outsider)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_project_member_can_only_see_their_own_team(self):
+        other_members = [create_user(f'teammate{index}') for index in range(1, 4)]
+        hidden_members = [create_user(f'otherteam{index}') for index in range(1, 5)]
+        self.project.members.add(self.member, *other_members, *hidden_members)
+        own_team = ProjectTeam.objects.create(project=self.project, name='Team 1')
+        own_team.members.add(self.member, *other_members)
+        other_team = ProjectTeam.objects.create(project=self.project, name='Team 2')
+        other_team.members.add(*hidden_members)
+        self.client.force_login(self.member)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'Team 1')
+        self.assertNotContains(response, 'Team 2')
+        for teammate in other_members:
+            self.assertContains(response, teammate.email)
+        for hidden_member in hidden_members:
+            self.assertNotContains(response, hidden_member.email)
+
+    def test_creator_can_see_all_project_teams_and_unassigned_members(self):
+        assigned_member = create_user('assigned')
+        unassigned_member = create_user('unassigned')
+        self.project.members.add(assigned_member, unassigned_member)
+        team = ProjectTeam.objects.create(project=self.project, name='Team 1')
+        team.members.add(assigned_member)
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'Team 1')
+        self.assertContains(response, assigned_member.email)
+        self.assertContains(response, 'Not assigned to a team')
+        self.assertContains(response, unassigned_member.email)
 
     def test_project_creator_can_update_project_name(self):
         self.client.force_login(self.creator)
@@ -114,6 +168,80 @@ class ProjectDetailViewTestCase(TestCase):
             [existing_member, self.member],
         )
 
+    def test_project_creator_can_assign_teams_using_the_existing_allocator(self):
+        students = [create_user(f'student{index}') for index in range(4)]
+        self.project.members.add(*students)
+        outsider = create_user('outsider')
+        self.client.force_login(self.creator)
+
+        response = self.client.post(
+            reverse('project_assign_teams', args=[self.project.id]),
+        )
+
+        self.assertRedirects(response, self.url)
+        teams = list(self.project.teams.prefetch_related('members'))
+        self.assertEqual([team.name for team in teams], ['Team 1'])
+        self.assertCountEqual(list(teams[0].members.all()), students)
+        self.assertNotIn(outsider, teams[0].members.all())
+
+    def test_project_creator_can_regenerate_teams_after_members_change(self):
+        students = [create_user(f'student{index}') for index in range(5)]
+        self.project.members.add(*students[:4])
+        self.client.force_login(self.creator)
+        assign_url = reverse('project_assign_teams', args=[self.project.id])
+        self.client.post(assign_url)
+
+        self.project.members.add(students[4])
+        response = self.client.post(assign_url)
+
+        self.assertRedirects(response, self.url)
+        self.assertEqual(
+            sum(team.members.count() for team in self.project.teams.all()),
+            5,
+        )
+        self.assertTrue(self.project.teams.filter(members=students[4]).exists())
+
+    def test_failed_team_regeneration_preserves_existing_teams(self):
+        students = [create_user(f'student{index}') for index in range(4)]
+        self.project.members.add(*students)
+        self.client.force_login(self.creator)
+        assign_url = reverse('project_assign_teams', args=[self.project.id])
+        self.client.post(assign_url)
+        self.project.members.remove(students[-1])
+
+        response = self.client.post(assign_url, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            sum(team.members.count() for team in self.project.teams.all()),
+            4,
+        )
+        self.assertContains(response, 'Teams were not assigned')
+
+    def test_non_creator_cannot_assign_or_regenerate_teams(self):
+        self.project.members.add(self.member)
+        self.client.force_login(self.member)
+
+        response = self.client.post(
+            reverse('project_assign_teams', args=[self.project.id]),
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.project.teams.exists())
+
+    def test_assign_teams_button_changes_to_regenerate_after_assignment(self):
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'Assign teams')
+        self.assertNotContains(response, 'Regenerate teams')
+
+        self.project.teams.create(name='Team 1')
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'Regenerate teams')
+
     def test_add_users_form_only_offers_users_not_already_added(self):
         self.project.members.add(self.member)
         self.client.force_login(self.creator)
@@ -139,6 +267,8 @@ class ProjectDetailViewTestCase(TestCase):
 
     def test_project_creator_can_remove_a_member(self):
         self.project.members.add(self.member)
+        team = ProjectTeam.objects.create(project=self.project, name='Team 1')
+        team.members.add(self.member)
         self.client.force_login(self.creator)
 
         response = self.client.post(
@@ -150,6 +280,7 @@ class ProjectDetailViewTestCase(TestCase):
 
         self.assertRedirects(response, self.url)
         self.assertFalse(self.project.members.filter(pk=self.member.pk).exists())
+        self.assertFalse(team.members.filter(pk=self.member.pk).exists())
 
     def test_project_creator_can_remove_themselves(self):
         self.project.members.add(self.creator)

@@ -3,11 +3,13 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from allocations.forms import ProjectForm, ProjectMembersForm
-from allocations.models import Project
+from allocations.models import Project, ProjectTeam
+from allocations.services.allocation import AllocationError, allocate_students
 
 
 @login_required
@@ -33,19 +35,54 @@ def project_list(request):
 
 @login_required
 def project_detail(request, project_id):
-    """Show project details and its assigned users."""
+    """Show a creator all project teams, or a member only their own team."""
     project = get_object_or_404(
         Project.objects.select_related('created_by').prefetch_related('members'),
         pk=project_id,
     )
     is_creator = project.created_by == request.user
-    return render(request, 'projects/project_detail.html', {
+    is_member = project.members.filter(pk=request.user.pk).exists()
+    if not is_creator and not is_member:
+        raise PermissionDenied
+
+    return render(
+        request,
+        'projects/project_detail.html',
+        _project_detail_context(project, request.user),
+    )
+
+
+def _project_detail_context(project, user, *, project_form=None, members_form=None):
+    is_creator = project.created_by == user
+    is_member = project.members.filter(pk=user.pk).exists()
+    if is_creator:
+        project_form = ProjectForm(instance=project) if project_form is None else project_form
+        members_form = ProjectMembersForm(project=project) if members_form is None else members_form
+
+    own_team = None
+    project_teams = ()
+    unassigned_members = ()
+    if is_creator:
+        project_teams = project.teams.prefetch_related('members').all()
+        unassigned_members = project.members.exclude(
+            pk__in=project.teams.values('members__pk'),
+        )
+    else:
+        own_team = project.teams.prefetch_related('members').filter(
+            members=user,
+        ).first()
+
+    return {
         'project': project,
         'is_creator': is_creator,
-        'is_member': project.members.filter(pk=request.user.pk).exists(),
-        'project_form': ProjectForm(instance=project) if is_creator else None,
-        'members_form': ProjectMembersForm(project=project) if is_creator else None,
-    })
+        'is_member': is_member,
+        'project_form': project_form,
+        'members_form': members_form,
+        'has_teams': project.teams.exists(),
+        'project_teams': project_teams,
+        'own_team': own_team,
+        'unassigned_members': unassigned_members,
+    }
 
 
 def _project_for_creator(request, project_id):
@@ -65,13 +102,11 @@ def project_update(request, project_id):
         form.save()
         messages.success(request, 'The project has been updated.')
         return redirect('project_detail', project_id=project.pk)
-    return render(request, 'projects/project_detail.html', {
-        'project': project,
-        'is_creator': True,
-        'is_member': project.members.filter(pk=request.user.pk).exists(),
-        'project_form': form,
-        'members_form': ProjectMembersForm(project=project),
-    })
+    return render(
+        request,
+        'projects/project_detail.html',
+        _project_detail_context(project, request.user, project_form=form),
+    )
 
 
 @login_required
@@ -84,13 +119,44 @@ def project_update_members(request, project_id):
         form.save()
         messages.success(request, 'Users have been added to the project.')
         return redirect('project_detail', project_id=project.pk)
-    return render(request, 'projects/project_detail.html', {
-        'project': project,
-        'is_creator': True,
-        'is_member': project.members.filter(pk=request.user.pk).exists(),
-        'project_form': ProjectForm(instance=project),
-        'members_form': form,
-    })
+    return render(
+        request,
+        'projects/project_detail.html',
+        _project_detail_context(project, request.user, members_form=form),
+    )
+
+
+@login_required
+@require_POST
+def project_assign_teams(request, project_id):
+    """Assign or regenerate the teams for a project using the current allocator."""
+    project = _project_for_creator(request, project_id)
+    existing_teams = project.teams.exists()
+    students = project.members.filter(is_staff=False, is_superuser=False)
+
+    try:
+        allocation = allocate_students(students)
+    except AllocationError as error:
+        messages.error(request, f'Teams were not assigned: {error}')
+        return redirect('project_detail', project_id=project.pk)
+
+    with transaction.atomic():
+        project.teams.all().delete()
+        for number, members in enumerate(allocation.teams, start=1):
+            team = ProjectTeam.objects.create(project=project, name=f'Team {number}')
+            team.members.add(*members)
+
+    action = 'regenerated' if existing_teams else 'assigned'
+    messages.success(request, f'Teams have been {action} for this project.')
+    if allocation.warnings:
+        warning_details = ' '.join(allocation.warnings)
+        messages.warning(
+            request,
+            f'The allocation has {len(allocation.warnings)} warning(s): {warning_details}',
+        )
+    if allocation.search_limited:
+        messages.warning(request, 'The allocator reached its search limit.')
+    return redirect('project_detail', project_id=project.pk)
 
 
 @login_required
@@ -100,6 +166,8 @@ def project_remove_member(request, project_id, user_id):
     project = _project_for_creator(request, project_id)
     member = get_object_or_404(project.members, pk=user_id)
     project.members.remove(member)
+    for team in project.teams.filter(members=member):
+        team.members.remove(member)
     messages.success(request, f'{member.username} has been removed from the project.')
     return redirect('project_detail', project_id=project.pk)
 
