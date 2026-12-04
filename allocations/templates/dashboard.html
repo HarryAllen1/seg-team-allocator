@@ -4,9 +4,33 @@
 <h1 class="h3 mb-3">Dashboard</h1>
 <p class="text-body-secondary">Welcome, {{ user.first_name }}. You are logged in as {{ user.username }}.</p>
 
+{% if user.is_student %}
+<div class="card bg-primary-subtle border-primary-subtle mb-4">
+  <div class="card-body">
+    <h2 class="h6">Your team</h2>
+    <p class="display-6 mb-0">{{ team.name|default:"Not allocated yet" }}</p>
+  </div>
+</div>
+
+<div class="card bg-body-secondary">
+  <div class="card-body">
+    <h2 class="h6 mb-3">Team members</h2>
+    <ul class="list-group list-group-flush">
+      {% for member in members %}
+        <li class="list-group-item d-flex justify-content-between bg-transparent px-0">
+          <span>{{ member.get_full_name }}{% if member == user %} <span class="text-body-secondary">(you)</span>{% endif %}</span>
+          <a href="mailto:{{ member.email }}">{{ member.email }}</a>
+        </li>
+      {% empty %}
+        <li class="list-group-item bg-transparent px-0 text-body-secondary">You haven't been allocated to a team yet.</li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% else %}
 <div class="row g-3 mb-4">
   <div class="col-md-3">
-    <div class="card bg-body-secondary">
+    <div class="card bg-primary-subtle border-primary-subtle">
       <div class="card-body">
         <h2 class="h6">Students</h2>
         <p class="display-6 mb-0">{{ student_count }}</p>
@@ -15,7 +39,7 @@
   </div>
 
   <div class="col-md-3">
-    <div class="card bg-body-secondary">
+    <div class="card bg-primary-subtle border-primary-subtle">
       <div class="card-body">
         <h2 class="h6">Average C-score</h2>
         <p class="display-6 mb-0">{{ average_c_score|floatformat:1|default:"–" }}</p>
@@ -33,7 +57,7 @@
   </div>
 
   <div class="col-md-3">
-    <div class="card bg-body-secondary">
+    <div class="card bg-primary-subtle border-primary-subtle">
       <div class="card-body">
         <h2 class="h6">Teams</h2>
         <p class="display-6 mb-0">{{ team_count }}</p>
@@ -42,14 +66,20 @@
   </div>
 </div>
 
+<div class="card bg-body-secondary text-center mb-4">
+  <div class="card-body py-4">
+    <a class="fs-4 text-body text-decoration-none stretched-link" href="{% url 'allocations' %}">View allocations</a>
+  </div>
+</div>
+
 <div class="row g-3 mb-4">
   <div class="col-md-6">
-    <div class="card bg-body-secondary">
+    <div class="card bg-body-secondary h-100">
       <div class="card-body">
-        <h2 class="h6 text-body-secondary">Gender</h2>
+        <h2 class="h6 mb-3">Gender</h2>
         <ul class="list-group list-group-flush">
           {% for label, count in gender_counts %}
-            <li class="list-group-item d-flex justify-content-between bg-transparent">
+            <li class="list-group-item d-flex justify-content-between bg-transparent px-0">
               <span>{{ label }}</span>
               <span>{{ count }}</span>
             </li>
@@ -60,12 +90,12 @@
   </div>
 
   <div class="col-md-6">
-    <div class="card bg-body-secondary">
+    <div class="card bg-body-secondary h-100">
       <div class="card-body">
-        <h2 class="h6 text-body-secondary">Ethnicity</h2>
+        <h2 class="h6 mb-3">Ethnicity</h2>
         <ul class="list-group list-group-flush">
           {% for label, count in ethnicity_counts %}
-            <li class="list-group-item d-flex justify-content-between bg-transparent">
+            <li class="list-group-item d-flex justify-content-between bg-transparent px-0">
               <span>{{ label }}</span>
               <span>{{ count }}</span>
             </li>
@@ -76,10 +106,26 @@
   </div>
 </div>
 
-<div class="d-flex gap-2">
-{% if user.is_superuser %}
-  <a class="btn btn-primary" href="{% url 'upload_cohort' %}">Import cohort</a>
-  <a class="btn btn-primary" href="{% url 'export_allocation' %}">Export Allocation</a>
-  {% endif %}
+<div class="row g-3">
+  <div class="col-md-6">
+    <div class="card bg-body-secondary h-100">
+      <div class="card-body d-flex flex-column">
+        <h2 class="h6">Cohort data</h2>
+        <p class="text-body-secondary">Upload the registrations file and, optionally, the marks file.</p>
+        <a class="btn btn-primary mt-auto align-self-start" href="{% url 'upload_cohort' %}">Import cohort</a>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card bg-body-secondary h-100">
+      <div class="card-body d-flex flex-column">
+        <h2 class="h6">Allocation</h2>
+        <p class="text-body-secondary">Download the current allocation as a CSV file.</p>
+        <a class="btn btn-primary mt-auto align-self-start" href="{% url 'export_allocation' %}">Export allocation</a>
+      </div>
+    </div>
+  </div>
 </div>
+{% endif %}
+
 {% endblock %}

@@ -58,6 +58,11 @@ class User(AbstractUser):
             ),
         ]
 
+    @property
+    def is_student(self):
+        """Staff and superusers run allocations. Everyone else is a student."""
+        return not (self.is_staff or self.is_superuser)
+
     def save(self, *args, **kwargs):
         self.email = self.email.lower()
         super().save(*args, **kwargs)

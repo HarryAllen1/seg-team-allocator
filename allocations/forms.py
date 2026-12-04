@@ -40,12 +40,52 @@ class UserEmailFormMixin:
         return email
 
 
-class StudentRegistrationForm(BootstrapFormMixin, UserEmailFormMixin, UserCreationForm):
-    """Form for a student to create their own account."""
+class OptionalProfileFieldsMixin:
+    """Let the gender, ethnicity and workload fields be left blank, so the user keeps their current value.
+
+    For a new user the current value is the model's default, "Not provided".
+    """
+
+    OPTIONAL_FIELDS = ('gender', 'ethnicity', 'workload')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in self.OPTIONAL_FIELDS:
+            self.fields[name].required = False
+
+    def clean(self):
+        cleaned_data = super().clean()
+        for name in self.OPTIONAL_FIELDS:
+            # A blank choice is cleaned to '' and not to None.
+            if cleaned_data.get(name) in (None, ''):
+                cleaned_data[name] = getattr(self.instance, name)
+        return cleaned_data
+
+
+class StudentRegistrationForm(BootstrapFormMixin, UserEmailFormMixin, OptionalProfileFieldsMixin, UserCreationForm):
+    """Form for a student to create their own account.
+
+    The C-score is not included. It is only set by the department head, through the marks file.
+    """
 
     class Meta:
         model = User
-        fields: ClassVar[list[str]] = ['username', 'first_name', 'last_name', 'email']
+        fields: ClassVar[list[str]] = [
+            'username',
+            'first_name',
+            'last_name',
+            'email',
+            'gender',
+            'ethnicity',
+            'committed',
+            'workload',
+        ]
+        help_texts: ClassVar[dict[str, str]] = {
+            'committed': (
+                'Tick this if you are committed to the project. '
+                'Students are placed in teams with others who gave the same answer.'
+            ),
+        }
 
 
 class PasswordForm(BootstrapFormMixin, PasswordChangeForm):
@@ -78,7 +118,7 @@ class ProfileForm(BootstrapFormMixin, UserEmailFormMixin, forms.ModelForm):
         fields: ClassVar[list[str]] = ['username', 'first_name', 'last_name', 'email']
 
 
-class UserCreateForm(BootstrapFormMixin, UserEmailFormMixin, UserCreationForm):
+class UserCreateForm(BootstrapFormMixin, UserEmailFormMixin, OptionalProfileFieldsMixin, UserCreationForm):
     """Form for a superuser to create a new user, including a password."""
 
     # Replace Django's password1 and password2 fields with clearer names.
@@ -88,7 +128,18 @@ class UserCreateForm(BootstrapFormMixin, UserEmailFormMixin, UserCreationForm):
 
     class Meta:
         model = User
-        fields: ClassVar[list[str]] = ['username', 'first_name', 'last_name', 'email', 'is_superuser']
+        fields: ClassVar[list[str]] = [
+            'username',
+            'first_name',
+            'last_name',
+            'email',
+            'is_superuser',
+            'gender',
+            'ethnicity',
+            'c_score',
+            'committed',
+            'workload',
+        ]
 
     def validate_passwords(self, password1_field_name='password', password2_field_name='password_confirmation'):
         super().validate_passwords(password1_field_name, password2_field_name)
@@ -100,28 +151,15 @@ class UserCreateForm(BootstrapFormMixin, UserEmailFormMixin, UserCreationForm):
         return super().set_password_and_save(user, password_field_name, commit)
 
 
-class UserUpdateForm(BootstrapFormMixin, UserEmailFormMixin, forms.ModelForm):
+class UserUpdateForm(BootstrapFormMixin, UserEmailFormMixin, OptionalProfileFieldsMixin, forms.ModelForm):
     """Form for a superuser to update the details of any user."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for field_name in ('gender', 'ethnicity', 'c_score', 'workload'):
-            self.fields[field_name].required = False
-
-    def clean_gender(self):
-        value = self.cleaned_data.get('gender')
-        return self.instance.gender if value is None else value
-
-    def clean_ethnicity(self):
-        value = self.cleaned_data.get('ethnicity')
-        return self.instance.ethnicity if value is None else value
+        self.fields['c_score'].required = False
 
     def clean_c_score(self):
         return self.cleaned_data.get('c_score')
-
-    def clean_workload(self):
-        value = self.cleaned_data.get('workload')
-        return self.instance.workload if value is None else value
 
     class Meta:
         model = User

@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+
+{% block title %}Auto assign {{ shown_user.get_full_name }}{% endblock %}
+
+{% block content %}
+  <h1 class="h3 mb-3">Auto assign {{ shown_user.get_full_name }}</h1>
+
+  <div class="card bg-body-secondary mb-3">
+    <div class="card-body">
+      {% if team %}
+        <p class="mb-0">Suggested: join <strong>{{ team.name }}</strong>.</p>
+      {% else %}
+        <p>No team has room, so a new team would be made. These students would move into it:</p>
+        <ul class="mb-0">
+          {% for member in movers %}
+            <li>{{ member.get_full_name }} (from {{ member.teams.first.name }})</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+  </div>
+
+  <form method="post" class="d-flex gap-2">
+    {% csrf_token %}
+    <input type="hidden" name="plan" value="{{ plan }}">
+    <button type="submit" class="btn btn-primary">Confirm</button>
+    <a class="btn btn-secondary" href="{% url 'user_detail' shown_user.id %}">Cancel</a>
+  </form>
+{% endblock %}

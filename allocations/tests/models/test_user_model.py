@@ -164,3 +164,8 @@ class UserModelTestCase(TestCase):
         create_user('benchen', 'Ben', 'Chen')
         usernames = [user.username for user in User.objects.all()]
         self.assertEqual(usernames, ['alicechen', 'benchen', 'johndoe', 'alicesmith'])
+
+    def test_only_users_without_staff_or_superuser_rights_are_students(self):
+        self.assertTrue(self.user.is_student)
+        self.assertFalse(User(is_staff=True).is_student)
+        self.assertFalse(User(is_superuser=True).is_student)

@@ -62,6 +62,14 @@ class UserUpdateFormTestCase(TestCase):
                 form = UserUpdateForm(data, instance=self.user)
                 self.assertFalse(form.is_valid())
 
+    def test_blank_profile_fields_keep_the_current_values(self):
+        self.user.gender = self.user.Gender.MAN
+        self.user.save()
+        data = dict(self.data, gender='', ethnicity='', workload='')
+        user = UserUpdateForm(data, instance=self.user).save()
+        self.assertEqual(user.gender, user.Gender.MAN)
+        self.assertEqual(user.ethnicity, user.Ethnicity.NOT_PROVIDED)
+
     def test_form_rejects_username_of_another_user(self):
         create_user('janedoe', 'Jane', 'Doe')
         self.data['username'] = 'janedoe'

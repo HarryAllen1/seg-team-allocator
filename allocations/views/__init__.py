@@ -4,6 +4,7 @@ The views are grouped into modules. They are all imported here, so that
 other code can keep using them as views.home, views.user_list, and so on.
 """
 
+from .allocation_views import allocations
 from .cohort_views import upload_cohort
 from .export_views import export_allocation, export_project_allocation
 from .project_views import (
@@ -20,14 +21,17 @@ from .user_management_views import (
     password,
     profile,
     superuser_required,
+    user_auto_assign,
     user_create,
     user_delete,
     user_detail,
     user_list,
+    user_move,
     user_update,
 )
 
 __all__ = [
+    "allocations",
     "dashboard",
     "export_allocation",
     "export_project_allocation",
@@ -46,9 +50,11 @@ __all__ = [
     "register",
     "superuser_required",
     "upload_cohort",
+    "user_auto_assign",
     "user_create",
     "user_delete",
     "user_detail",
     "user_list",
+    "user_move",
     "user_update",
 ]
