@@ -2,13 +2,13 @@ from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import Project, ProjectTeam
-from allocations.tests.helpers import create_user, log_in_url_for
+from allocations.tests.helpers import create_staff, create_user, log_in_url_for
 
 
 class ProjectListViewTestCase(TestCase):
     def setUp(self):
         self.url = reverse('project_list')
-        self.user = create_user()
+        self.user = create_staff()
 
     def test_project_page_requires_login(self):
         response = self.client.get(self.url)
@@ -471,3 +471,56 @@ class ProjectDetailViewTestCase(TestCase):
         response = self.client.get(reverse('project_detail', args=[9999]))
 
         self.assertEqual(response.status_code, 404)
+
+
+class StudentProjectAccessTestCase(TestCase):
+    def setUp(self):
+        self.url = reverse('project_list')
+        self.staff = create_staff()
+        self.student = create_user('student')
+
+    def test_student_cannot_create_a_project(self):
+        self.client.force_login(self.student)
+
+        response = self.client.post(self.url, {'name': 'Sneaky project'})
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Project.objects.exists())
+
+    def test_student_is_not_shown_the_create_form(self):
+        self.client.force_login(self.student)
+
+        response = self.client.get(self.url)
+
+        self.assertIsNone(response.context['form'])
+        self.assertNotContains(response, 'Create project')
+
+    def test_student_only_sees_projects_they_belong_to(self):
+        theirs = Project.objects.create(name='Their project', created_by=self.staff)
+        Project.objects.create(name='Other project', created_by=self.staff)
+        theirs.members.add(self.student)
+        self.client.force_login(self.student)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'Their project')
+        self.assertNotContains(response, 'Other project')
+
+    def test_staff_can_create_a_project(self):
+        self.client.force_login(self.staff)
+
+        self.client.post(self.url, {'name': 'Staff project'})
+
+        self.assertTrue(Project.objects.filter(name='Staff project').exists())
+
+    def test_members_form_only_offers_students(self):
+        project = Project.objects.create(name='Project', created_by=self.staff)
+        superuser = create_user('boss', is_superuser=True)
+        self.client.force_login(self.staff)
+
+        response = self.client.get(reverse('project_detail', args=[project.id]))
+        choices = response.context['members_form'].fields['members'].queryset
+
+        self.assertIn(self.student, choices)
+        self.assertNotIn(self.staff, choices)
+        self.assertNotIn(superuser, choices)
