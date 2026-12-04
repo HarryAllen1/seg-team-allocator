@@ -27,3 +27,7 @@ class AdaptersTest(TestCase):
         allocation = teams_to_allocation(teams)
         emails = [s["email"] for team in allocation.values() for s in team]
         self.assertEqual(sorted(emails), ["a@x", "b@x", "c@x"])
+
+    def test_student_dict_includes_ethnicity(self):
+        result = student_to_dict(fake_student("a@x"))
+        self.assertIn("ethnicity", result)

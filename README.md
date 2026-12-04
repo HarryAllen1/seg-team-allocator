@@ -34,12 +34,23 @@ Students can create their own account from the home page. Student accounts can
 view and update only their own profile; cohort import and allocation export are
 restricted to superusers.
 
+Signed-in users can create projects from the Projects page. A project detail
+page lists its assigned users; only its creator can change its name, manage its
+members, assign or regenerate teams, or delete it. Team assignments are stored
+per project and use the existing allocation algorithm. Only the creator and
+project members can view project details; members see only their own team's
+roster, while the creator can see every team. User and cohort data remain global.
+
 Run `python manage.py unseed` to delete all users again.
 
 ## Tests
 
 Run all tests with `python manage.py test`. You can also run a part of them,
 for example `python manage.py test allocations.tests.views`.
+
+The project lifecycle integration test exercises project creation, member
+assignment, team allocation, member visibility, CSV export and project deletion.
+Run it with `python manage.py test allocations.tests.test_project_workflow`.
 
 [Coverage.py](https://coverage.readthedocs.io/) measures which parts of the
 code the tests run. Its settings are in `.coveragerc`.
