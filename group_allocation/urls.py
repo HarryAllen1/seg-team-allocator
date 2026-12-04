@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.urls import path
 
 from allocations import views
+from allocations.views.project_placement import place_member
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -13,6 +14,11 @@ urlpatterns = [
     path('projects/', views.project_list, name='project_list'),
     path('projects/<int:project_id>/', views.project_detail, name='project_detail'),
     path('projects/<int:project_id>/update/', views.project_update, name='project_update'),
+    path(
+        'projects/<int:project_id>/allocation-settings/',
+        views.project_allocation_settings,
+        name='project_allocation_settings',
+    ),
     path(
         'projects/<int:project_id>/members/',
         views.project_update_members,
@@ -32,6 +38,11 @@ urlpatterns = [
         'projects/<int:project_id>/members/<int:user_id>/remove/',
         views.project_remove_member,
         name='project_remove_member',
+    ),
+    path(
+        'projects/<int:project_id>/members/<int:user_id>/place/',
+        place_member,
+        name='project_place_member',
     ),
     path('projects/<int:project_id>/delete/', views.project_delete, name='project_delete'),
     path('profile/', views.profile, name='profile'),

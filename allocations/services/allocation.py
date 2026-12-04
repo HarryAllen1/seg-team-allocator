@@ -4,10 +4,17 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
+from functools import partial
 from itertools import combinations
 
 from allocations.choices import Ethnicity, Gender, Workload
 from allocations.models import User
+from allocations.services.configured_scoring import (
+    configured_hard_rules_pass,
+    configured_team_cost,
+    pairing_issues,
+    rule_observations,
+)
 
 MAX_STUDENTS = 1000
 MAX_CONSTRUCTION_CHECKS = 50000
@@ -33,6 +40,7 @@ class AllocationOptions:
     workload_mode: str = 'soft'
     ethnicity_mode: str = 'soft'
     c_score_mode: str = 'soft'
+    rule_config: dict | None = None
 
 
 DEFAULT_ALLOCATION_OPTIONS = AllocationOptions()
@@ -63,6 +71,10 @@ def percentage(value, label):
 def validate_options(options):
     if not isinstance(options, AllocationOptions):
         raise AllocationError('Allocation options are invalid.')
+    if options.rule_config is not None:
+        from allocations.services.project_rules import options_for_rules
+
+        return options_for_rules(options.rule_config)
     for field in ('commitment_mode', 'gender_mode', 'workload_mode', 'ethnicity_mode', 'c_score_mode'):
         if getattr(options, field) not in ('hard', 'soft', 'ignore'):
             raise AllocationError(f'{field} must be hard, soft or ignore.')
@@ -158,9 +170,10 @@ def disclosed_workloads(team):
 
 
 def team_satisfies_hard_rules(team, options, cohort_gender_counts, *, complete=True):
-    
     if len(team) > options.max_team_size or (complete and len(team) < options.min_team_size):
         return False
+    if options.rule_config is not None:
+        return configured_hard_rules_pass(team, options.rule_config, cohort_gender_counts, complete=complete)
     if options.commitment_mode == 'hard' and len({s.committed for s in team}) > 1:
         return False
     if options.workload_mode == 'hard' and len(set(disclosed_workloads(team))) > 1:
@@ -176,6 +189,8 @@ def team_satisfies_hard_rules(team, options, cohort_gender_counts, *, complete=T
 
 
 def team_cost(team, options, cohort_gender_counts=None):
+    if options.rule_config is not None:
+        return configured_team_cost(team, options.rule_config, cohort_gender_counts)
     size = len(team)
     high = 0
     if options.c_score_mode == 'soft':
@@ -212,8 +227,7 @@ def team_metrics(team, options, cohort_gender_counts=None):
     commitments = {student.committed for student in team}
     workloads = disclosed_workloads(team) if options.workload_mode != 'ignore' else []
     ethnicities = disclosed_ethnicities(team) if options.ethnicity_mode != 'ignore' else []
-    high, low = team_cost(team, options, cohort_gender_counts)
-    return {
+    metrics = {
         'size': len(team),
         'commitment_label': 'Mixed' if len(commitments) > 1 else ('Yes' if True in commitments else 'No'),
         'mixed_commitment': options.commitment_mode != 'ignore' and len(commitments) > 1,
@@ -225,9 +239,23 @@ def team_metrics(team, options, cohort_gender_counts=None):
         'workload_mismatched_pairs': sum(a != b for a, b in combinations(workloads, 2)),
         'ethnicity_repeated_pairs': sum(a == b for a, b in combinations(ethnicities, 2)),
         'ethnicity_below_minimum': options.ethnicity_mode == 'soft' and len(set(ethnicities)) < 2,
-        'high_penalty': high,
-        'low_penalty': str(low),
     }
+    score = team_cost(team, options, cohort_gender_counts)
+    if options.rule_config is None:
+        metrics['high_penalty'], low = score
+        metrics['low_penalty'] = str(low)
+    else:
+        observations = rule_observations(team, options, cohort_gender_counts)
+        by_key = {entry['key']: entry for entry in observations}
+        gender = by_key.get('gender')
+        metrics['gender_issues'] = (
+            pairing_issues(team, cohort_gender_counts) if gender and gender['aim'] == 'pairing' else []
+        )
+        metrics['c_score_exceeded'] = False
+        metrics['ethnicity_below_minimum'] = False
+        metrics['rule_observations'] = observations
+        metrics['soft_cost'] = tuple(str(value) for value in score)
+    return metrics
 
 
 def _size_feasible(count, options):
@@ -320,7 +348,7 @@ def _alternative_teams(ordered, options, cohort_gender_counts):
                 return False
         if hard_ethnicity:
             ethnicities = Counter(ordered[index].ethnicity for index in remaining if ordered[index].ethnicity)
-            # Every team needs a disclosed category other than the most common one.
+            # Every team needs a disclosed category other than the most common one
             distinct_from_majority = sum(ethnicities.values()) - max(ethnicities.values(), default=0)
             minimum_teams = (len(remaining) + options.max_team_size - 1) // options.max_team_size
             if distinct_from_majority < minimum_teams:
@@ -358,7 +386,7 @@ def _alternative_teams(ordered, options, cohort_gender_counts):
                 return
 
             if len(team) < largest_size and len(team) + len(available) >= smallest_size:
-                # Give a known singleton a peer and add a second ethnicity early when needed.
+                # Give a known singleton a peer and add a second ethnicity early when needed
                 genders = Counter(student.gender for student in team if hard_gender and student.gender)
                 unpaired = {gender for gender, count in genders.items() if count == 1}
                 ethnicities = {student.ethnicity for student in team if hard_ethnicity and student.ethnicity}
@@ -373,7 +401,7 @@ def _alternative_teams(ordered, options, cohort_gender_counts):
                         and (not ordered[index].ethnicity or ordered[index].ethnicity in ethnicities),
                     ))
 
-                # Students with the same hard attributes are interchangeable for feasibility.
+                # Students with the same hard attributes are interchangeable for feasibility
                 seen_profiles = set()
                 for offset, index in enumerate(available):
                     if len(team) + len(available) - offset < smallest_size:
@@ -392,7 +420,7 @@ def _alternative_teams(ordered, options, cohort_gender_counts):
         first = remaining[0]
         yield from extend_team((first,), [ordered[first]], remaining[1:])
 
-    # Keep the partition on an explicit stack. Only construction of one team recurses.
+    # Keep the partition on an explicit stack and recurse only when constructing one team
     stack = [candidates(tuple(indices))]
     teams = []
     while stack:
@@ -487,6 +515,17 @@ def allocate_students(students: Iterable[User], options: AllocationOptions = DEF
     options = validate_options(options)
     students = validate_students(students)
     cohort_gender_counts = count_genders(students) if options.gender_mode != 'ignore' else None
+    if options.rule_config is not None:
+        from allocations.services.configured_allocation import configured_teams
+
+        teams, search_limited = configured_teams(
+            students, options,
+            partial(team_satisfies_hard_rules, options=options, cohort_gender_counts=cohort_gender_counts),
+            partial(team_cost, options=options, cohort_gender_counts=cohort_gender_counts),
+            construction_checks=MAX_CONSTRUCTION_CHECKS, swap_checks=MAX_SWAP_CHECKS, swap_passes=MAX_SWAP_PASSES,
+        )
+        ordered_teams = (sorted(team, key=normalized_email) for team in teams)
+        return build_allocation_result(ordered_teams, options, cohort_gender_counts, search_limited)
     teams = []
     search_limited = False
     initial_groups = []
@@ -514,6 +553,8 @@ def build_allocation_result(teams, options, cohort_gender_counts, search_limited
 
 
 def allocation_warnings(metrics, options):
+    if options.rule_config is not None:
+        return []
     warnings = []
     for number, metric in enumerate(metrics, start=1):
         if metric['c_score_exceeded']:

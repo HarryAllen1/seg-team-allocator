@@ -9,6 +9,7 @@ from allocations.services.allocation import (
     allocate_students,
 )
 from allocations.services.late_allocation import allocate_late_student
+from allocations.services.project_rules import default_rule_config, options_for_rules
 from allocations.tests.allocation_helpers import students
 
 
@@ -191,5 +192,113 @@ class LateAllocationTests(TestCase):
 
         with patch(limit, 0), self.assertRaisesRegex(AllocationError, 'search limit'):
             allocate_late_student(teams, cohort[-1], options)
+        self.assertEqual(teams, [cohort[:3]])
+
+
+class ConfiguredLateAllocationTests(TestCase):
+    def options(self, minimum=2, maximum=3, **rules):
+        config = default_rule_config()
+        config.update(min_team_size=minimum, max_team_size=maximum)
+        for name, settings in rules.items():
+            config['rules'][name].update(settings)
+        return options_for_rules(config)
+
+    def test_uses_first_hard_valid_vacancy_even_when_another_matches_soft_rule(self):
+        cohort = students(7, c_score=Decimal(80))
+        teams = [cohort[:2], cohort[2:4], cohort[4:6]]
+        for member in teams[0]:
+            member.committed = False
+        for member in teams[1]:
+            member.c_score = Decimal(20)
+
+        result = allocate_late_student(teams, cohort[-1], self.options())
+
+        self.assertEqual(result.teams, (tuple(teams[0]), (*teams[1], cohort[-1]), tuple(teams[2])))
+        self.assertFalse(result.search_limited)
+
+    def test_moves_one_existing_student_between_teams_when_no_direct_placement_is_valid(self):
+        cohort = students(8, c_score=Decimal(80))
+        teams = [cohort[:4], cohort[4:7]]
+        for index in (0, 1, 2, 7):
+            cohort[index].c_score = Decimal(20)
+        cohort[3].c_score = None
+
+        result = allocate_late_student(teams, cohort[-1], self.options(3, 4, c_score={'mode': 'hard'}))
+
+        self.assertEqual(result.teams, ((*cohort[:3], cohort[-1]), (*teams[1], cohort[3])))
+        self.assertEqual(teams, [cohort[:4], cohort[4:7]])
+
+    def test_equal_move_counts_do_not_compare_soft_scores(self):
+        cohort = students(7, c_score=Decimal(80))
+        teams = [cohort[:3], cohort[3:6]]
+        for member in teams[0]:
+            member.c_score = Decimal(20)
+
+        result = allocate_late_student(teams, cohort[-1], self.options())
+
+        self.assertEqual(result.teams, (tuple(cohort[1:3]), tuple(teams[1]), (cohort[-1], cohort[0])))
+
+    def test_can_move_two_students_through_different_existing_teams(self):
+        cohort = students(12)
+        teams = [cohort[:4], cohort[4:8], cohort[8:11]]
+        marks = (20, 20, 20, 30, 40, 40, 40, 40, 50, 50, 50, 20)
+        for member, mark in zip(cohort, marks, strict=True):
+            member.c_score = Decimal(mark)
+
+        result = allocate_late_student(teams, cohort[-1], self.options(3, 4, c_score={'mode': 'hard'}))
+
+        self.assertEqual(result.teams, (
+            (*cohort[:3], cohort[-1]), (*cohort[5:8], cohort[3]), (*teams[2], cohort[4]),
+        ))
+
+    def test_can_close_a_team_after_the_size_limits_change(self):
+        cohort = students(5)
+        teams = [cohort[:2], cohort[2:4]]
+
+        result = allocate_late_student(teams, cohort[-1], self.options(5, 6))
+
+        self.assertEqual(result.teams, ((), (*teams[1], cohort[-1], *teams[0])))
+
+    def test_an_empty_existing_team_does_not_block_direct_placement(self):
+        cohort = students(3)
+
+        result = allocate_late_student([[], cohort[:2]], cohort[-1], self.options())
+
+        self.assertEqual(result.teams, ((), tuple(cohort)))
+
+    def test_can_reuse_an_empty_existing_team(self):
+        cohort = students(4)
+
+        result = allocate_late_student([[], cohort[:3]], cohort[-1], self.options())
+
+        self.assertEqual(result.teams, ((cohort[-1], cohort[0]), tuple(cohort[1:3])))
+
+    def test_hard_gender_pairing_allows_the_only_member_of_a_gender(self):
+        cohort = students(3)
+        cohort[-1].gender = Gender.WOMAN
+
+        result = allocate_late_student([cohort[:2]], cohort[-1], self.options(gender={'mode': 'hard'}))
+
+        self.assertEqual(result.teams, (tuple(cohort),))
+
+    def test_second_member_of_a_gender_removes_the_hard_pairing_exception(self):
+        cohort = students(6, gender=Gender.MAN)
+        cohort[0].gender = cohort[-1].gender = Gender.WOMAN
+        teams = [cohort[:3], cohort[3:5]]
+
+        result = allocate_late_student(teams, cohort[-1], self.options(gender={'mode': 'hard'}))
+
+        self.assertEqual(result.teams, (tuple(cohort[1:3]), tuple(teams[1]), (cohort[-1], cohort[0])))
+
+    def test_configured_search_limit_is_distinct_from_impossible_team_sizes(self):
+        cohort = students(4)
+        teams = [cohort[:3]]
+        limit = 'allocations.services.late_allocation.MAX_CONFIGURED_MOVE_CHECKS'
+
+        with patch(limit, 0), self.assertRaisesRegex(AllocationError, 'search limit'):
+            allocate_late_student(teams, cohort[-1], self.options())
+        with self.assertRaisesRegex(AllocationError, 'Cannot place'):
+            allocate_late_student(teams, cohort[-1], self.options(3, 3))
+
         self.assertEqual(teams, [cohort[:3]])
 
