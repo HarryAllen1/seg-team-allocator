@@ -80,3 +80,58 @@ class CohortAllocationTests(TestCase):
         self.assertEqual(next(rows), ['first_name', 'last_name', 'email', 'team'])
         expected_rows = [[first, last, email, team_by_email[email]] for first, last, email in REGISTRATIONS]
         self.assertCountEqual(rows, expected_rows)
+
+    def test_regenerating_teams_uses_the_corrected_marks_file(self):
+        registrations = REGISTRATIONS[:4]
+        missing_email = 'maylin@example.org'
+        outsider_email = 'ssuhaan@example.org'
+        marks = [
+            ('Vivash Pitroda', 'vivash@example.org', 60),
+            ('Harry Allen', 'harry@example.org', 61),
+            ('Acelya Oksuz', 'acelya@example.org', 62),
+            ('Ssuhaan Jaiin', outsider_email, 70),
+        ]
+        response = self.upload_cohort(registrations, marks)
+        self.assertContains(response, 'Imported 4 students: 4 new, 0 updated.')
+        report = response.context['report']
+        self.assertEqual([row['email'] for row in report['missing']], [missing_email])
+        self.assertEqual([row['email'] for row in report['unused']], [outsider_email])
+        self.assertContains(response, missing_email)
+        self.assertContains(response, outsider_email)
+        self.assertFalse(User.objects.filter(email=outsider_email).exists())
+
+        students = User.objects.filter(email__in=[email for _, _, email in registrations])
+        student_ids = dict(students.values_list('email', 'pk'))
+        expected_scores = {
+            'vivash@example.org': 60,
+            'harry@example.org': 61,
+            'acelya@example.org': 62,
+            missing_email: None,
+        }
+        self.assertEqual(dict(students.values_list('email', 'c_score')), expected_scores)
+        project = self.create_project_with_members(students)
+        assign_url = reverse('project_assign_teams', args=[project.pk])
+        response = self.client.post(assign_url, follow=True)
+        self.assertContains(response, 'Teams have been assigned for this project.')
+        self.assertNotContains(response, 'C-score spread')
+        team = project.teams.get()
+        self.assertEqual(dict(team.members.values_list('email', 'pk')), student_ids)
+
+        response = self.upload_cohort(registrations, [*marks, ('Maylin Kottarathil', missing_email, 95)])
+        self.assertContains(response, 'Imported 4 students: 0 new, 4 updated.')
+        self.assertNotContains(response, 'Registered students without a c-score')
+        self.assertFalse(User.objects.filter(email=outsider_email).exists())
+        self.assertEqual(dict(project.members.values_list('email', 'pk')), student_ids)
+        self.assertEqual(dict(team.members.values_list('email', 'pk')), student_ids)
+        expected_scores[missing_email] = 95
+        self.assertEqual(dict(project.members.values_list('email', 'c_score')), expected_scores)
+
+        self.client.force_login(project.created_by)
+        response = self.client.post(assign_url, follow=True)
+        self.assertContains(response, 'Teams have been regenerated for this project.')
+        team = project.teams.get()
+        self.assertEqual(dict(team.members.values_list('email', 'pk')), student_ids)
+        scores = list(team.members.values_list('c_score', flat=True))
+        spread = max(scores) - min(scores)
+        self.assertEqual(spread, 35)
+        self.assertContains(response, f'{team.name}: C-score spread {spread} exceeds the target 10.')
