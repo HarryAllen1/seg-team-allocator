@@ -4,15 +4,12 @@ from dataclasses import dataclass, field
 
 from allocations.models import Team
 from allocations.policies.evaluation import evaluate_policies
-from allocations.policies.gender import GenderPolicy
-from allocations.policies.team_size import TeamSizePolicy
+from allocations.services.allocation_settings import AllocationSettings
 from allocations.services.amendments import AmendmentOutcome, violation_keys
 
 # The rules saved teams are checked against, when moving students and on the allocations page.
-# Team size is hard (4 to 5 students). Gender is soft, as the allocator only prefers it.
-# The ethnicity and C score rules are not included yet and need further review.
-# --- Maylin and Vivash ---
-POLICIES = [TeamSizePolicy(min_size=4, max_size=5), GenderPolicy(is_hard=False)]
+# They are the default allocation settings: team size is hard, gender and ethnicity are soft.
+POLICIES = AllocationSettings().to_policies()
 
 STUDENT_FIELDS = ('first_name', 'last_name', 'email', 'gender', 'ethnicity', 'c_score')
 
