@@ -3,6 +3,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
+from allocations.models import Team
 from allocations.tests.helpers import (
     create_superuser,
     create_user,
@@ -35,6 +36,13 @@ class UserDetailViewTestCase(SuperuserOnlyViewTests, TestCase):
         self.assertContains(response, '<dd>Doe</dd>')
         self.assertContains(response, '<dd>johndoe@example.org</dd>')
         self.assertContains(response, '<dd>No</dd>')
+
+    def test_page_shows_the_team(self):
+        Team.objects.create(name='Team Alpha').members.add(self.user)
+        self.assertContains(self.client.get(self.url), '<dd>Team Alpha</dd>')
+
+    def test_page_says_when_there_is_no_team(self):
+        self.assertContains(self.client.get(self.url), '<dd>No team</dd>')
 
     def test_page_shows_superuser_status(self):
         response = self.client.get(reverse('user_detail', args=[self.superuser.id]))

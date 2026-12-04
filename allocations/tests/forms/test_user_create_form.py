@@ -23,8 +23,21 @@ class UserCreateFormTestCase(TestCase):
         form = UserCreateForm()
         self.assertEqual(
             list(form.fields),
-            ['username', 'first_name', 'last_name', 'email', 'is_superuser', 'password', 'password_confirmation'],
+            ['username', 'first_name', 'last_name', 'email', 'is_superuser',
+             'gender', 'ethnicity', 'c_score', 'committed', 'workload', 'password', 'password_confirmation'],
         )
+
+    def test_c_score_is_optional_and_empty_by_default(self):
+        self.assertIsNone(UserCreateForm(self.data).save().c_score)
+
+    def test_save_stores_c_score(self):
+        user = UserCreateForm(dict(self.data, c_score='67')).save()
+        self.assertEqual(user.c_score, 67)
+
+    def test_form_rejects_c_score_outside_0_to_100(self):
+        for c_score in ['-1', '101', 'abc']:
+            with self.subTest(c_score=c_score):
+                self.assertFalse(UserCreateForm(dict(self.data, c_score=c_score)).is_valid())
 
     def test_passwords_are_hidden_while_typing(self):
         form = UserCreateForm()
@@ -38,8 +51,8 @@ class UserCreateFormTestCase(TestCase):
 
     def test_other_fields_have_bootstrap_class(self):
         form = UserCreateForm()
-        for field_name, field in form.fields.items():
-            if field_name != 'is_superuser':
+        for field in form.fields.values():
+            if not isinstance(field.widget, forms.CheckboxInput):
                 self.assertEqual(field.widget.attrs['class'], 'form-control')
 
     def test_valid_form(self):
@@ -99,6 +112,38 @@ class UserCreateFormTestCase(TestCase):
             with self.subTest(password=password):
                 data = dict(self.data, password=password, password_confirmation=password)
                 form = UserCreateForm(data)
+                self.assertFalse(form.is_valid())
+
+    def test_profile_fields_can_be_left_out(self):
+        user = UserCreateForm(self.data).save()
+        self.assertEqual(user.gender, User.Gender.NOT_PROVIDED)
+        self.assertEqual(user.ethnicity, User.Ethnicity.NOT_PROVIDED)
+        self.assertEqual(user.workload, User.Workload.NOT_PROVIDED)
+
+    def test_blank_profile_fields_use_the_defaults(self):
+        data = dict(self.data, gender='', ethnicity='', workload='')
+        form = UserCreateForm(data)
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.save().gender, User.Gender.NOT_PROVIDED)
+
+    def test_committed_is_ticked_by_default(self):
+        self.assertTrue(UserCreateForm()['committed'].value())
+
+    def test_save_stores_profile_fields(self):
+        data = dict(self.data, gender='1', ethnicity='3', workload='2', committed='on')
+        user = UserCreateForm(data).save()
+        self.assertEqual(user.gender, User.Gender.WOMAN)
+        self.assertEqual(user.ethnicity, User.Ethnicity.MIXED)
+        self.assertEqual(user.workload, User.Workload.MEET)
+        self.assertTrue(user.committed)
+
+    def test_unticked_committed_is_saved_as_not_committed(self):
+        self.assertFalse(UserCreateForm(self.data).save().committed)
+
+    def test_form_rejects_invalid_choices(self):
+        for field_name in ['gender', 'ethnicity', 'workload']:
+            with self.subTest(field=field_name):
+                form = UserCreateForm(dict(self.data, **{field_name: '99'}))
                 self.assertFalse(form.is_valid())
 
     def test_save_creates_user(self):

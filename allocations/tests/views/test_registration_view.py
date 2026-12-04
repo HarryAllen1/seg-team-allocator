@@ -43,6 +43,20 @@ class RegistrationViewTestCase(TestCase):
         self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
 
+    def test_registration_stores_the_profile_fields(self):
+        self.data.update(gender='1', ethnicity='2', workload='3', committed='on')
+        self.client.post(self.url, self.data)
+        student = User.objects.get(username='student')
+        self.assertEqual(student.gender, User.Gender.WOMAN)
+        self.assertEqual(student.ethnicity, User.Ethnicity.BLACK)
+        self.assertEqual(student.workload, User.Workload.EXCEED)
+        self.assertTrue(student.committed)
+
+    def test_student_cannot_set_their_own_c_score(self):
+        self.data['c_score'] = '95'
+        self.client.post(self.url, self.data)
+        self.assertIsNone(User.objects.get(username='student').c_score)
+
     def test_newly_registered_student_can_update_own_profile(self):
         self.client.post(self.url, self.data)
         student = User.objects.get(username='student')

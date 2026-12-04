@@ -55,7 +55,15 @@ def log_out(request):
 
 @login_required
 def dashboard(request):
-    """Show the dashboard with summary statistics about the cohort."""
+    """Show staff the cohort statistics, and a student their own team."""
+    user = request.user
+    if user.is_student:
+        team = user.teams.first()
+        return render(request, 'dashboard.html', {
+            'team': team,
+            'members': team.members.all() if team else [],
+        })
+
     students = User.objects.filter(is_staff=False, is_superuser=False)
 
     context = {

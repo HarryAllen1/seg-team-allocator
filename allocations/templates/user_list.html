@@ -3,7 +3,9 @@
 {% block content %}
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h3 mb-0">Users</h1>
-    <a class="btn btn-primary" href="{% url 'user_create' %}">Create user</a>
+    {% if user.is_superuser %}
+      <a class="btn btn-primary" href="{% url 'user_create' %}">Create user</a>
+    {% endif %}
   </div>
 
   <form method="get" action="{% url 'user_list' %}" class="d-flex gap-2 mb-3" role="search">
@@ -14,8 +16,12 @@
         <option value="{{ key }}" {% if key == sort %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
-    <button type="submit" class="btn btn-primary">Search</button>
-    {% if query %}
+    <select name="team" class="form-select w-auto" aria-label="Filter by team">
+      <option value="">All users</option>
+      <option value="none" {% if without_team %}selected{% endif %}>Without a team</option>
+    </select>
+    <button type="submit" class="btn btn-primary">Apply</button>
+    {% if query or without_team %}
       <a class="btn btn-outline-secondary" href="{% url 'user_list' %}">Clear search</a>
     {% endif %}
   </form>
@@ -28,6 +34,8 @@
           <th scope="col">Name</th>
           <th scope="col">Email</th>
           <th scope="col">Superuser</th>
+          <th scope="col">Team</th>
+          <th scope="col">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -37,10 +45,29 @@
             <td>{{ shown_user.get_full_name }}</td>
             <td>{{ shown_user.email }}</td>
             <td>{{ shown_user.is_superuser|yesno:"Yes,No" }}</td>
+            <td>
+              {% for team in shown_user.teams.all %}
+                {{ team.name }}
+              {% empty %}
+                {% if not shown_user.is_student %}
+                  <span class="text-body-secondary">–</span>
+                {% else %}
+                  <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">No team</span>
+                {% endif %}
+              {% endfor %}
+            </td>
+            <td class="text-nowrap">
+              {% if shown_user.teams.all %}
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'user_move' shown_user.id %}">Change team</a>
+              {% elif shown_user.is_student %}
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'user_auto_assign' shown_user.id %}">Auto assign</a>
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'user_move' shown_user.id %}">Choose team</a>
+              {% endif %}
+            </td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="4" class="text-body-secondary">No users match your search.</td>
+            <td colspan="6" class="text-body-secondary">No users match your search.</td>
           </tr>
         {% endfor %}
       </tbody>

@@ -3,7 +3,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from allocations.models import User
+from allocations.models import Team, User
 from allocations.tests.helpers import (
     create_superuser,
     create_user,
@@ -53,12 +53,12 @@ class UserListViewTestCase(SuperuserOnlyViewTests, TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, reverse('user_create'))
 
-    def test_list_is_ordered_by_last_name_then_first_name(self):
+    def test_list_is_ordered_by_first_name_then_last_name(self):
         create_user('alicechen', 'Alice', 'Chen')
         create_user('alicesmith', 'Alice', 'Smith')
         response = self.client.get(self.url)
         usernames = [user.username for user in response.context['page']]
-        self.assertEqual(usernames, ['alicechen', 'janedoe', 'johndoe', 'alicesmith'])
+        self.assertEqual(usernames, ['alicechen', 'alicesmith', 'janedoe', 'johndoe'])
 
     def test_list_shows_10_users_per_page(self):
         self.create_users(23)  # 25 users in total
@@ -115,6 +115,40 @@ class UserListViewTestCase(SuperuserOnlyViewTests, TestCase):
         response = self.client.get(self.url, {'page': 'abc'})
         self.assertEqual(response.context['page'].number, 1)
 
+    # Teams
+
+    def put_in_team(self, username, team_name):
+        team, _ = Team.objects.get_or_create(name=team_name)
+        team.members.add(User.objects.get(username=username))
+
+    def test_student_without_a_team_is_marked_and_can_be_added(self):
+        response = self.client.get(self.url)
+        # Only the student is marked, not the superuser.
+        self.assertContains(response, 'No team</span>', count=1)
+        self.assertContains(response, 'Choose team', count=1)
+        self.assertNotContains(response, 'Change team')
+
+    def test_student_in_a_team_shows_the_team_and_can_change_it(self):
+        self.put_in_team('johndoe', 'Team Alpha')
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Team Alpha')
+        self.assertContains(response, 'Change team', count=1)
+        self.assertNotContains(response, 'No team</span>')
+
+    def test_filter_shows_only_students_without_a_team(self):
+        create_user('bobsmith', 'Bob', 'Smith')
+        self.put_in_team('bobsmith', 'Alpha')
+        response = self.client.get(self.url, {'team': 'none'})
+        self.assertEqual([user.username for user in response.context['page']], ['johndoe'])
+        self.assertContains(response, '<option value="none" selected>')
+        self.assertContains(response, 'Clear search')
+
+    def test_user_in_two_teams_is_listed_once(self):
+        self.put_in_team('johndoe', 'Alpha')
+        self.put_in_team('johndoe', 'Beta')
+        response = self.client.get(self.url)
+        self.assertEqual(len(response.context['page']), 2)
+
     # Searching
 
     def usernames_found(self, query):
@@ -159,10 +193,6 @@ class UserListViewTestCase(SuperuserOnlyViewTests, TestCase):
     def create_sort_test_users(self):
         create_user('alicechen', 'Alice', 'Chen')
         create_user('bobsmith', 'Bob', 'Smith')
-        # An email that sorts differently from the username.
-        user = User.objects.get(username='alicechen')
-        user.email = 'zzz@example.org'
-        user.save()
 
     def test_sort_by_username(self):
         self.create_sort_test_users()
@@ -170,28 +200,19 @@ class UserListViewTestCase(SuperuserOnlyViewTests, TestCase):
             self.usernames_sorted_by('username'),
             ['alicechen', 'bobsmith', 'janedoe', 'johndoe'],
         )
-        self.assertEqual(
-            self.usernames_sorted_by('-username'),
-            ['johndoe', 'janedoe', 'bobsmith', 'alicechen'],
-        )
 
-    def test_sort_by_name_descending(self):
-        self.create_sort_test_users()
-        # Last name Z to A, then first name Z to A: Smith, Doe (John, Jane), Chen.
-        self.assertEqual(
-            self.usernames_sorted_by('-name'),
-            ['bobsmith', 'johndoe', 'janedoe', 'alicechen'],
-        )
+    def test_name_order_ignores_case(self):
+        create_user('abe', 'abe', 'Young')
+        create_user('zed', 'Zed', 'Brown')
+        self.assertEqual(self.usernames_sorted_by('name'), ['abe', 'janedoe', 'johndoe', 'zed'])
 
-    def test_sort_by_email(self):
+    def test_sort_by_team_puts_users_without_a_team_last(self):
         self.create_sort_test_users()
+        self.put_in_team('bobsmith', 'Alpha')
+        self.put_in_team('alicechen', 'Beta')
         self.assertEqual(
-            self.usernames_sorted_by('email'),
-            ['bobsmith', 'janedoe', 'johndoe', 'alicechen'],
-        )
-        self.assertEqual(
-            self.usernames_sorted_by('-email'),
-            ['alicechen', 'johndoe', 'janedoe', 'bobsmith'],
+            self.usernames_sorted_by('team'),
+            ['bobsmith', 'alicechen', 'janedoe', 'johndoe'],
         )
 
     def test_invalid_sort_uses_default_order(self):
@@ -203,21 +224,21 @@ class UserListViewTestCase(SuperuserOnlyViewTests, TestCase):
 
     def test_page_links_keep_the_sort(self):
         self.create_users(23)
-        response = self.client.get(self.url, {'sort': '-username', 'page': 2})
+        response = self.client.get(self.url, {'sort': 'username', 'page': 2})
         for number in [1, 3]:
             with self.subTest(page=number):
-                self.assertContains(response, f'href="?sort=-username&amp;page={number}"')
+                self.assertContains(response, f'href="?sort=username&amp;page={number}"')
 
     def test_list_has_sort_dropdown_showing_current_sort(self):
-        response = self.client.get(self.url, {'sort': '-email'})
+        response = self.client.get(self.url, {'sort': 'username'})
         self.assertContains(response, 'name="sort"')
-        self.assertContains(response, '<option value="-email" selected>')
+        self.assertContains(response, '<option value="username" selected>')
 
     def test_sort_by_name_ascending(self):
         self.create_sort_test_users()
         self.assertEqual(
             self.usernames_sorted_by('name'),
-            ['alicechen', 'janedoe', 'johndoe', 'bobsmith'],
+            ['alicechen', 'bobsmith', 'janedoe', 'johndoe'],
         )
 
     def test_invalid_sort_values_do_not_cause_an_error(self):
@@ -231,23 +252,24 @@ class UserListViewTestCase(SuperuserOnlyViewTests, TestCase):
     def test_users_that_sort_equally_keep_the_same_order(self):
         first = create_user('first', 'Sam', 'Lee')
         second = create_user('second', 'Sam', 'Lee')
-        for sort in ['name', '-name']:
+        for sort in ['name', 'team']:
             with self.subTest(sort=sort):
                 usernames = self.usernames_sorted_by(sort)
                 self.assertLess(usernames.index(first.username), usernames.index(second.username))
 
     def test_search_and_sort_work_together(self):
+        create_user('adam', 'Zed', 'Doe')
         self.create_sort_test_users()
-        response = self.client.get(self.url, {'q': 'doe', 'sort': '-username'})
+        response = self.client.get(self.url, {'q': 'doe', 'sort': 'username'})
         usernames = [user.username for user in response.context['page']]
-        self.assertEqual(usernames, ['johndoe', 'janedoe'])
+        self.assertEqual(usernames, ['adam', 'janedoe', 'johndoe'])
 
     def test_page_links_keep_search_and_sort_together(self):
         self.create_users(43)  # All 43 match "number", giving 5 pages.
-        response = self.client.get(self.url, {'q': 'number', 'sort': '-username', 'page': 3})
+        response = self.client.get(self.url, {'q': 'number', 'sort': 'username', 'page': 3})
         for number in [1, 2, 4, 5]:
             with self.subTest(page=number):
-                self.assertContains(response, f'href="?q=number&amp;sort=-username&amp;page={number}"')
+                self.assertContains(response, f'href="?q=number&amp;sort=username&amp;page={number}"')
 
     # Search edge cases
 

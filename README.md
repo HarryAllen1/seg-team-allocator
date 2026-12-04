@@ -28,11 +28,11 @@ python manage.py runserver
 ```
 
 Then open <http://127.0.0.1:8000/> and log in as `janedoe` (a superuser) or
-`johndoe` (a normal user). Both have the password `Allocation123`.
+`johndoe` (a member of staff). Both have the password `Allocation123`.
 
 Students can create their own account from the home page. Student accounts can
 view and update only their own profile; cohort import and allocation export are
-restricted to superusers.
+restricted to superusers and staff.
 
 Signed-in users can create projects from the Projects page. A project detail
 page lists its assigned users; only its creator can change its name, manage its

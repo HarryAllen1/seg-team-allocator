@@ -311,3 +311,50 @@ class DashboardStatisticsTestCase(TestCase):
         self.give_c_score(alice, 60)
         response = self.client.get(self.url)
         self.assertContains(response, '<p class="display-6 mb-0">1</p>', html=True, count=1)
+
+
+class StudentDashboardTestCase(TestCase):
+    """Tests of the dashboard a student sees: their own team, not the statistics."""
+
+    def setUp(self):
+        self.url = reverse('dashboard')
+        self.student = create_user('alice', 'Alice', 'Chen')
+        self.client.force_login(self.student)
+
+    def test_student_without_team_is_told_so(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Not allocated yet')
+        self.assertContains(response, "You haven't been allocated to a team yet.")
+
+    def test_student_sees_team_name_and_members_with_emails(self):
+        ben = create_user('ben', 'Ben', 'Brown')
+        team = Team.objects.create(name='Team 3')
+        team.members.set([self.student, ben])
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Team 3')
+        self.assertContains(response, 'Ben Brown')
+        self.assertContains(response, 'href="mailto:ben@example.org"')
+
+    def test_student_is_marked_as_you_in_the_member_list(self):
+        team = Team.objects.create(name='Team 3')
+        team.members.add(self.student)
+        self.assertContains(self.client.get(self.url), '(you)')
+
+    def test_student_does_not_see_another_team(self):
+        chloe = create_user('chloe', 'Chloe', 'Evans')
+        Team.objects.create(name='Team 9').members.add(chloe)
+        Team.objects.create(name='Team 3').members.add(self.student)
+        response = self.client.get(self.url)
+        self.assertNotContains(response, 'Team 9')
+        self.assertNotContains(response, 'chloe@example.org')
+
+    def test_student_does_not_see_cohort_statistics(self):
+        response = self.client.get(self.url)
+        for text in ('Average C-score', 'Missing C-score', 'Gender', 'Ethnicity'):
+            self.assertNotContains(response, text)
+
+    def test_superuser_sees_statistics_and_no_team_card(self):
+        self.client.force_login(create_superuser())
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Average C-score')
+        self.assertNotContains(response, 'Your team')
