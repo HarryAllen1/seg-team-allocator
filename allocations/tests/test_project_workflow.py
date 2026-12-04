@@ -11,6 +11,8 @@ from allocations.tests.helpers import create_user
 class ProjectWorkflowIntegrationTestCase(TestCase):
     def test_project_lifecycle_from_creation_through_team_export_and_deletion(self):
         creator = create_user('workflowcreator')
+        creator.is_staff = True
+        creator.save()
         students = [create_user(f'workflowstudent{index}') for index in range(8)]
         self.client.force_login(creator)
 

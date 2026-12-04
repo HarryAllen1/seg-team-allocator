@@ -9,13 +9,18 @@ from django.views.decorators.http import require_POST
 
 from allocations.forms import ProjectForm, ProjectMembersForm
 from allocations.models import Project, ProjectTeam
-from allocations.services.allocation import AllocationError, allocate_students
+from allocations.services.allocation_runner import run_allocation
+from allocations.services.allocation_settings import AllocationSettings
 
 
 @login_required
 def project_list(request):
-    """List projects and allow signed-in users to create one."""
+    """List projects. Staff can create them while students only see projects they belong to."""
+
+    user = request.user
     if request.method == 'POST':
+        if user.is_student:
+            raise PermissionDenied
         form = ProjectForm(request.POST)
         if form.is_valid():
             project = form.save(commit=False)
@@ -24,9 +29,10 @@ def project_list(request):
             messages.success(request, 'The project has been created.')
             return redirect('project_detail', project_id=project.pk)
     else:
-        form = ProjectForm()
+        form = None if user.is_student else ProjectForm()
 
-    projects = Project.objects.select_related('created_by').order_by('-created_at', 'name')
+    projects = user.member_projects.all() if user.is_student else Project.objects.all()
+    projects = projects.select_related('created_by').order_by('-created_at', 'name')
     return render(request, 'projects/project_list.html', {
         'form': form,
         'projects': projects,
@@ -129,32 +135,34 @@ def project_update_members(request, project_id):
 @login_required
 @require_POST
 def project_assign_teams(request, project_id):
-    """Assign or regenerate the teams for a project using the current allocator."""
+    """Assign or regenerate a project's teams, and report how well they follow the policies."""
     project = _project_for_creator(request, project_id)
     existing_teams = project.teams.exists()
-    members = project.members.all()
+    members = list(project.members.all())
 
-    try:
-        allocation = allocate_students(members)
-    except AllocationError as error:
-        messages.error(request, f'Teams were not assigned: {error}')
+    run = run_allocation(members, AllocationSettings())
+    if not run.succeeded:
+        messages.error(request, f'Teams were not assigned: {run.error}')
         return redirect('project_detail', project_id=project.pk)
 
+    # The allocation holds student dicts, so look each one up by email to get the User back.
+    users_by_email = {member.email: member for member in members}
     with transaction.atomic():
         project.teams.all().delete()
-        for number, members in enumerate(allocation.teams, start=1):
-            team = ProjectTeam.objects.create(project=project, name=f'Team {number}')
-            team.members.add(*members)
+        for team_name, students in run.allocation.items():
+            team = ProjectTeam.objects.create(project=project, name=team_name)
+            team.members.add(*(users_by_email[student['email']] for student in students))
 
     action = 'regenerated' if existing_teams else 'assigned'
     messages.success(request, f'Teams have been {action} for this project.')
-    if allocation.warnings:
-        warning_details = ' '.join(allocation.warnings)
-        messages.warning(
-            request,
-            f'The allocation has {len(allocation.warnings)} warning(s): {warning_details}',
-        )
-    if allocation.search_limited:
+    if not run.evaluation.is_valid:
+        messages.error(request, 'The allocation breaks a hard condition. Review the teams before using them.')
+    soft_issues = sum(len(result.violations) for result in run.evaluation.soft_results)
+    if soft_issues:
+        messages.warning(request, f'{soft_issues} soft rule issue(s) could not be fully met.')
+    if run.warnings:
+        messages.warning(request, f'The allocation has {len(run.warnings)} warning(s): {" ".join(run.warnings)}')
+    if run.search_limited:
         messages.warning(request, 'The allocator reached its search limit.')
     return redirect('project_detail', project_id=project.pk)
 

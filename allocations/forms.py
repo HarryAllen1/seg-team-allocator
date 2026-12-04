@@ -192,7 +192,9 @@ class ProjectMembersForm(BootstrapFormMixin, forms.Form):
         super().__init__(*args, **kwargs)
         self.project = project
         self.fields['members'] = forms.ModelMultipleChoiceField(
-            queryset=User.objects.exclude(pk__in=project.members.values('pk')),
+            queryset=User.objects.filter(is_staff=False, is_superuser=False).exclude(
+                pk__in=project.members.values('pk'),
+            ),
             required=False,
             label='Users to add',
             widget=forms.SelectMultiple(attrs={'size': 8, 'class': 'form-select'}),
