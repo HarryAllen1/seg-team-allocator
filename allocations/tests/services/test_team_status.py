@@ -51,13 +51,6 @@ class TeamStatusesTestCase(TestCase):
         self.assertEqual(status.hard_problems, ['alpha has 6 students; Teams must have no more than 5'])
         self.assertEqual(status.soft_problems, [])
 
-    def test_card_class_follows_the_state(self):
-        create_team('alpha', 4)
-        create_team('beta', 6)
-        classes = {status.team.name: status.card_class for status in team_statuses()}
-        self.assertEqual(classes['alpha'], 'bg-success-subtle border-success-subtle')
-        self.assertEqual(classes['beta'], 'bg-danger-subtle border-danger-subtle')
-
 
 class CheckAddingTestCase(TestCase):
 

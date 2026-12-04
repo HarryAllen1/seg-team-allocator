@@ -26,6 +26,7 @@ from allocations.services.team_status import (
     POLICIES,
     check_adding,
     current_allocation,
+    new_hard_violations,
     team_statuses,
 )
 
@@ -222,10 +223,10 @@ def user_move(request, user_id):
             messages.error(request, str(error))
             return redirect('user_detail', user_id=shown_user.id)
 
-        # A change that makes the allocation invalid is blocked, unless "anyway" was pressed.
-        breaks_hard_rule = bool(outcome.warning and outcome.new_violations)
-        if breaks_hard_rule and request.POST.get('force') != '1':
-            context.update(blocked_team=target, problems=outcome.new_violations)
+        # A change that breaks a new hard rule is blocked, unless "anyway" was pressed.
+        hard_problems = new_hard_violations(outcome)
+        if hard_problems and request.POST.get('force') != '1':
+            context.update(blocked_team=target, problems=hard_problems)
             return render(request, 'user_move.html', context)
 
         with transaction.atomic():
@@ -235,7 +236,7 @@ def user_move(request, user_id):
         for violation in outcome.new_violations:
             messages.warning(request, violation.message)
         done = f'{past.capitalize()} {shown_user.get_full_name()} to {target.name}'
-        if breaks_hard_rule:
+        if hard_problems:
             messages.warning(request, f'{done} anyway. The allocation is no longer valid.')
         else:
             messages.success(request, f'{done}.')

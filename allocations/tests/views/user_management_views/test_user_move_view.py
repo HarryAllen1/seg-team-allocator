@@ -111,6 +111,24 @@ class UserMoveTestCase(TestCase):
         self.assertEqual(woman.teams.get(), self.small)
         self.assertTrue(any('only woman' in text for text in messages_in(response)))
 
+    def test_soft_rule_does_not_block_when_another_team_is_already_invalid(self):
+        create_team('broken', 6)
+        woman = self.full.members.first()
+        woman.gender = User.Gender.WOMAN
+        woman.save()
+
+        response = self.move(woman, self.small)
+
+        self.assertEqual(woman.teams.get(), self.small)
+        self.assertIn(f'Moved {woman.get_full_name()} to small.', messages_in(response))
+
+    def test_team_cards_are_coloured_by_state(self):
+        create_team('broken', 6)
+        student = self.full.members.first()
+        response = self.client.get(reverse('user_move', kwargs={'user_id': student.id}))
+        self.assertContains(response, 'bg-success-subtle', count=2)
+        self.assertContains(response, 'bg-danger-subtle', count=1)
+
 
 class UserAddToTeamTestCase(TestCase):
     """Adding a student who is not in a team."""

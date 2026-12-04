@@ -16,12 +16,7 @@ POLICIES = [TeamSizePolicy(min_size=4, max_size=5), GenderPolicy(is_hard=False)]
 
 STUDENT_FIELDS = ('first_name', 'last_name', 'email', 'gender', 'ethnicity', 'c_score')
 
-# The colour and label of a team's card, for each state.
-CARD_CLASSES = {
-    'valid': 'bg-success-subtle border-success-subtle',
-    'warning': 'bg-warning-subtle border-warning-subtle',
-    'invalid': 'bg-danger-subtle border-danger-subtle',
-}
+# The label of a team's card, for each state.
 LABELS = {
     'valid': 'Follows all rules',
     'warning': 'Soft rule not met',
@@ -57,6 +52,15 @@ def check_adding(student, team_name):
     return AmendmentOutcome(after, evaluation, added)
 
 
+def new_hard_violations(outcome):
+    """Return the hard rules a change newly breaks. Only these stop a student being moved."""
+    hard_violations = []
+    for result in outcome.evaluation.results:
+        if result.is_hard:
+            hard_violations += result.violations
+    return [violation for violation in outcome.new_violations if violation in hard_violations]
+
+
 @dataclass
 class TeamStatus:
     """A team, with the messages of the rules it breaks."""
@@ -75,10 +79,6 @@ class TeamStatus:
         if self.hard_problems:
             return 'invalid'
         return 'warning' if self.soft_problems else 'valid'
-
-    @property
-    def card_class(self):
-        return CARD_CLASSES[self.state]
 
     @property
     def label(self):
