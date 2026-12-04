@@ -4,6 +4,17 @@ from allocations.models import User
 
 PASSWORD = 'Allocation123'
 
+STUDENT_NAMES = (
+    ('Vivash', 'Pitroda'),
+    ('Harry', 'Allen'),
+    ('Acelya', 'Oksuz'),
+    ('Maylin', 'Kottarathil'),
+    ('Ssuhaan', 'Jaiin'),
+    ('John', 'Doe'),
+    ('Jane', 'Doe'),
+    ('Alex', 'Smith'),
+)
+
 
 def create_user(username='johndoe', first_name='John', last_name='Doe', is_superuser=False):
     """Create a user with the given details and the password PASSWORD."""
