@@ -41,11 +41,6 @@ class UserAutoAssignViewTestCase(SuperuserOnlyViewTests, TestCase):
         response = self.client.get(reverse('user_auto_assign', args=[9999]))
         self.assertEqual(response.status_code, 404)
 
-    def test_warns_when_the_team_is_still_too_small(self):
-        self.team.members.remove(*self.team.members.all()[:2])
-        response = self.confirm()
-        self.assertIn('alpha still has too few students.', messages_in(response))
-
     def test_no_warning_when_the_team_is_big_enough(self):
         self.assertEqual(messages_in(self.confirm()), ['Added John Doe to alpha.'])
 

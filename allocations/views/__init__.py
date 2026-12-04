@@ -8,6 +8,7 @@ from .allocation_views import allocations
 from .cohort_views import upload_cohort
 from .export_views import export_allocation, export_project_allocation
 from .project_views import (
+    project_allocation_settings,
     project_assign_teams,
     project_delete,
     project_detail,
@@ -40,6 +41,7 @@ __all__ = [
     "log_out",
     "password",
     "profile",
+    "project_allocation_settings",
     "project_assign_teams",
     "project_delete",
     "project_detail",
