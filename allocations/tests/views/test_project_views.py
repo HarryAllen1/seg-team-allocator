@@ -1,0 +1,473 @@
+from django.test import TestCase
+from django.urls import reverse
+
+from allocations.models import Project, ProjectTeam
+from allocations.tests.helpers import create_user, log_in_url_for
+
+
+class ProjectListViewTestCase(TestCase):
+    def setUp(self):
+        self.url = reverse('project_list')
+        self.user = create_user()
+
+    def test_project_page_requires_login(self):
+        response = self.client.get(self.url)
+
+        self.assertRedirects(response, log_in_url_for(self.url))
+
+    def test_signed_in_user_can_view_projects(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'projects/project_list.html')
+        self.assertContains(response, 'No projects yet.')
+
+    def test_signed_in_user_can_create_a_project(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(self.url, {'name': 'Research project'})
+
+        project = Project.objects.get()
+        self.assertRedirects(
+            response,
+            reverse('project_detail', args=[project.id]),
+        )
+        self.assertEqual(project.name, 'Research project')
+        self.assertEqual(project.created_by, self.user)
+
+    def test_project_list_links_to_each_project(self):
+        project = Project.objects.create(name='Research project', created_by=self.user)
+        self.client.force_login(self.user)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(
+            response,
+            f'href="{reverse("project_detail", args=[project.id])}">Research project</a>',
+        )
+
+    def test_blank_project_name_is_rejected(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(self.url, {'name': ''})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Project.objects.exists())
+        self.assertContains(response, 'This field is required.')
+
+
+class ProjectDetailViewTestCase(TestCase):
+    def setUp(self):
+        self.creator = create_user('creator')
+        self.member = create_user('member')
+        self.project = Project.objects.create(
+            name='Research project',
+            created_by=self.creator,
+        )
+        self.url = reverse('project_detail', args=[self.project.id])
+
+    def test_project_detail_requires_login(self):
+        response = self.client.get(self.url)
+
+        self.assertRedirects(response, log_in_url_for(self.url))
+
+    def test_added_user_can_see_their_membership(self):
+        self.project.members.add(self.member)
+        self.client.force_login(self.member)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'You are a member')
+        self.assertContains(response, self.member.username)
+        self.assertNotContains(response, 'Update project')
+        self.assertNotContains(response, 'Update members')
+        self.assertNotContains(response, 'Delete project')
+        self.assertContains(response, 'The project creator has not yet assigned teams.')
+
+    def test_project_member_without_a_team_cannot_see_other_project_members(self):
+        other_member = create_user('othermember')
+        self.project.members.add(self.member, other_member)
+        self.client.force_login(self.member)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'The project creator has not yet assigned teams.')
+        self.assertNotContains(response, other_member.email)
+
+    def test_user_who_is_not_a_project_member_cannot_view_project_details(self):
+        outsider = create_user('outsider')
+        self.client.force_login(outsider)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_project_member_can_only_see_their_own_team(self):
+        other_members = [create_user(f'teammate{index}') for index in range(1, 4)]
+        hidden_members = [create_user(f'otherteam{index}') for index in range(1, 5)]
+        self.project.members.add(self.member, *other_members, *hidden_members)
+        own_team = ProjectTeam.objects.create(project=self.project, name='Team 1')
+        own_team.members.add(self.member, *other_members)
+        other_team = ProjectTeam.objects.create(project=self.project, name='Team 2')
+        other_team.members.add(*hidden_members)
+        self.client.force_login(self.member)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'Team 1')
+        self.assertNotContains(response, 'Team 2')
+        for teammate in other_members:
+            self.assertContains(response, teammate.email)
+        for hidden_member in hidden_members:
+            self.assertNotContains(response, hidden_member.email)
+
+    def test_member_assigned_by_project_allocator_can_see_their_allocated_team(self):
+        teammates = [create_user(f'generated{index}') for index in range(1, 4)]
+        self.project.members.add(self.member, *teammates)
+        self.client.force_login(self.creator)
+
+        assign_response = self.client.post(
+            reverse('project_assign_teams', args=[self.project.id]),
+        )
+        self.assertRedirects(assign_response, self.url)
+        self.assertTrue(self.project.teams.filter(members=self.member).exists())
+
+        self.client.force_login(self.member)
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'The project creator has not yet assigned teams.')
+        for teammate in teammates:
+            self.assertContains(response, teammate.email)
+
+    def test_staff_and_superuser_project_members_are_assigned_to_teams(self):
+        members = [create_user(f'generated{index}') for index in range(1, 4)]
+        staff_member = create_user('staffmember')
+        staff_member.is_staff = True
+        staff_member.save(update_fields=['is_staff'])
+        superuser_member = create_user('supermember', is_superuser=True)
+        members.extend((staff_member, superuser_member))
+        self.project.members.add(*members)
+        self.client.force_login(self.creator)
+
+        assign_response = self.client.post(
+            reverse('project_assign_teams', args=[self.project.id]),
+        )
+        self.assertRedirects(assign_response, self.url)
+        self.assertEqual(
+            sum(team.members.count() for team in self.project.teams.all()),
+            len(members),
+        )
+
+        self.client.force_login(staff_member)
+        staff_response = self.client.get(self.url)
+        self.assertContains(staff_response, staff_member.email)
+        self.assertNotContains(
+            staff_response,
+            'The project creator has not yet assigned teams.',
+        )
+
+        self.client.force_login(superuser_member)
+        superuser_response = self.client.get(self.url)
+        self.assertContains(superuser_response, superuser_member.email)
+        self.assertNotContains(
+            superuser_response,
+            'The project creator has not yet assigned teams.',
+        )
+
+    def test_user_in_project_team_can_view_team_without_project_membership(self):
+        self.project.members.add(self.member)
+        team = ProjectTeam.objects.create(project=self.project, name='Team 1')
+        team.members.add(self.member)
+        teammate = create_user('teammate')
+        team.members.add(teammate)
+        self.client.force_login(teammate)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, teammate.email)
+        self.assertContains(response, self.member.email)
+
+    def test_creator_can_see_all_project_teams_and_unassigned_members(self):
+        assigned_member = create_user('assigned')
+        unassigned_member = create_user('unassigned')
+        self.project.members.add(assigned_member, unassigned_member)
+        team = ProjectTeam.objects.create(project=self.project, name='Team 1')
+        team.members.add(assigned_member)
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'Team 1')
+        self.assertContains(response, assigned_member.email)
+        self.assertContains(response, 'Not assigned to a team')
+        self.assertContains(response, unassigned_member.email)
+        self.assertContains(response, f'href="mailto:{assigned_member.email}"')
+
+    def test_project_creator_can_update_project_name(self):
+        self.client.force_login(self.creator)
+
+        response = self.client.post(
+            reverse('project_update', args=[self.project.id]),
+            {'name': 'Updated project'},
+        )
+
+        self.assertRedirects(response, self.url)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.name, 'Updated project')
+
+    def test_project_creator_can_assign_users(self):
+        existing_member = create_user('existingmember')
+        self.project.members.add(existing_member)
+        self.client.force_login(self.creator)
+
+        response = self.client.post(
+            reverse('project_update_members', args=[self.project.id]),
+            {'members': [self.member.id]},
+        )
+
+        self.assertRedirects(response, self.url)
+        self.assertQuerySetEqual(
+            self.project.members.order_by('username'),
+            [existing_member, self.member],
+        )
+
+    def test_project_creator_can_assign_teams_using_the_existing_allocator(self):
+        students = [create_user(f'student{index}') for index in range(4)]
+        self.project.members.add(*students)
+        outsider = create_user('outsider')
+        self.client.force_login(self.creator)
+
+        response = self.client.post(
+            reverse('project_assign_teams', args=[self.project.id]),
+        )
+
+        self.assertRedirects(response, self.url)
+        teams = list(self.project.teams.prefetch_related('members'))
+        self.assertEqual([team.name for team in teams], ['Team 1'])
+        self.assertCountEqual(list(teams[0].members.all()), students)
+        self.assertNotIn(outsider, teams[0].members.all())
+
+    def test_project_creator_can_regenerate_teams_after_members_change(self):
+        students = [create_user(f'student{index}') for index in range(5)]
+        self.project.members.add(*students[:4])
+        self.client.force_login(self.creator)
+        assign_url = reverse('project_assign_teams', args=[self.project.id])
+        self.client.post(assign_url)
+
+        self.project.members.add(students[4])
+        response = self.client.post(assign_url)
+
+        self.assertRedirects(response, self.url)
+        self.assertEqual(
+            sum(team.members.count() for team in self.project.teams.all()),
+            5,
+        )
+        self.assertTrue(self.project.teams.filter(members=students[4]).exists())
+
+    def test_failed_team_regeneration_preserves_existing_teams(self):
+        students = [create_user(f'student{index}') for index in range(4)]
+        self.project.members.add(*students)
+        self.client.force_login(self.creator)
+        assign_url = reverse('project_assign_teams', args=[self.project.id])
+        self.client.post(assign_url)
+        self.project.members.remove(students[-1])
+
+        response = self.client.post(assign_url, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            sum(team.members.count() for team in self.project.teams.all()),
+            4,
+        )
+        self.assertContains(response, 'Teams were not assigned')
+
+    def test_non_creator_cannot_assign_or_regenerate_teams(self):
+        self.project.members.add(self.member)
+        self.client.force_login(self.member)
+
+        response = self.client.post(
+            reverse('project_assign_teams', args=[self.project.id]),
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.project.teams.exists())
+
+    def test_assign_teams_button_changes_to_regenerate_after_assignment(self):
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'Assign teams')
+        self.assertNotContains(response, 'Regenerate teams')
+
+        self.project.teams.create(name='Team 1')
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'Regenerate teams')
+        self.assertContains(response, 'data-bs-target="#regenerate-teams-')
+        self.assertContains(response, 'This will replace the current teams')
+        self.assertContains(response, 'data-bs-dismiss="modal"')
+
+    def test_creator_sees_csv_download_after_teams_are_assigned(self):
+        self.project.teams.create(name='Team 1')
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(
+            response,
+            reverse('export_project_allocation', args=[self.project.id]),
+        )
+
+    def test_creator_does_not_see_csv_download_before_teams_are_assigned(self):
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertNotContains(
+            response,
+            reverse('export_project_allocation', args=[self.project.id]),
+        )
+
+    def test_add_users_form_only_offers_users_not_already_added(self):
+        self.project.members.add(self.member)
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        choices = response.context['members_form'].fields['members'].queryset
+        self.assertNotIn(self.member, choices)
+        self.assertIn(self.creator, choices)
+
+    def test_added_user_cannot_be_added_again_by_submitting_form(self):
+        self.project.members.add(self.member)
+        self.client.force_login(self.creator)
+
+        response = self.client.post(
+            reverse('project_update_members', args=[self.project.id]),
+            {'members': [self.member.id]},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.project.members.count(), 1)
+        self.assertContains(response, 'Select a valid choice')
+
+    def test_project_creator_can_remove_a_member(self):
+        self.project.members.add(self.member)
+        team = ProjectTeam.objects.create(project=self.project, name='Team 1')
+        team.members.add(self.member)
+        self.client.force_login(self.creator)
+
+        response = self.client.post(
+            reverse(
+                'project_remove_member',
+                args=[self.project.id, self.member.id],
+            ),
+        )
+
+        self.assertRedirects(response, self.url)
+        self.assertFalse(self.project.members.filter(pk=self.member.pk).exists())
+        self.assertFalse(team.members.filter(pk=self.member.pk).exists())
+
+    def test_remove_member_button_opens_a_confirmation_modal(self):
+        self.project.members.add(self.member)
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'data-bs-toggle="modal"')
+        self.assertContains(response, 'Remove member?')
+        self.assertContains(response, 'data-bs-dismiss="modal"')
+        self.assertContains(response, 'name="csrfmiddlewaretoken"')
+        self.assertContains(response, 'This will remove member from Research project')
+
+    def test_project_creator_can_remove_themselves(self):
+        self.project.members.add(self.creator)
+        self.client.force_login(self.creator)
+
+        response = self.client.post(
+            reverse(
+                'project_remove_member',
+                args=[self.project.id, self.creator.id],
+            ),
+        )
+
+        self.assertRedirects(response, self.url)
+        self.assertFalse(self.project.members.filter(pk=self.creator.pk).exists())
+
+    def test_non_creator_cannot_remove_a_member(self):
+        self.project.members.add(self.member)
+        self.client.force_login(self.member)
+
+        response = self.client.post(
+            reverse(
+                'project_remove_member',
+                args=[self.project.id, self.member.id],
+            ),
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(self.project.members.filter(pk=self.member.pk).exists())
+
+    def test_project_creator_can_delete_project(self):
+        self.client.force_login(self.creator)
+
+        response = self.client.post(reverse('project_delete', args=[self.project.id]))
+
+        self.assertRedirects(response, reverse('project_list'))
+        self.assertFalse(Project.objects.filter(pk=self.project.id).exists())
+
+    def test_delete_project_button_opens_a_confirmation_modal(self):
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'data-bs-target="#delete-project-')
+        self.assertContains(response, 'Delete Research project?')
+        self.assertContains(response, 'This will permanently delete this project')
+        self.assertContains(response, 'data-bs-dismiss="modal"')
+        self.assertContains(response, 'name="csrfmiddlewaretoken"')
+
+    def test_non_creator_cannot_modify_project_name(self):
+        self.client.force_login(self.member)
+
+        response = self.client.post(
+            reverse('project_update', args=[self.project.id]),
+            {'name': 'Unauthorized update'},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.name, 'Research project')
+
+    def test_non_creator_cannot_assign_users(self):
+        self.client.force_login(self.member)
+
+        response = self.client.post(
+            reverse('project_update_members', args=[self.project.id]),
+            {'members': [self.member.id]},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.project.members.exists())
+
+    def test_non_creator_cannot_delete_project(self):
+        self.client.force_login(self.member)
+
+        response = self.client.post(reverse('project_delete', args=[self.project.id]))
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(Project.objects.filter(pk=self.project.id).exists())
+
+    def test_project_detail_returns_not_found_for_unknown_project(self):
+        self.client.force_login(self.member)
+
+        response = self.client.get(reverse('project_detail', args=[9999]))
+
+        self.assertEqual(response.status_code, 404)

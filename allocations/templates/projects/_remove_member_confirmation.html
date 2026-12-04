@@ -1,0 +1,23 @@
+<button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#remove-project-member-{{ member.id }}">
+  Remove
+</button>
+<div class="modal fade" id="remove-project-member-{{ member.id }}" tabindex="-1" aria-labelledby="remove-project-member-title-{{ member.id }}" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title fs-5" id="remove-project-member-title-{{ member.id }}">Remove {{ member.username }}?</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        This will remove {{ member.username }} from {{ project.name }} and their assigned team.
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <form method="post" action="{% url 'project_remove_member' project.id member.id %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger">Remove user</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>

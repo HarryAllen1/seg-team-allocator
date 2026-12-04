@@ -77,3 +77,54 @@ class Team(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class Project(models.Model):
+    """A project workspace created by a user."""
+
+    name = models.CharField('project name', max_length=150)
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='projects',
+    )
+    members = models.ManyToManyField(
+        User,
+        related_name='member_projects',
+        blank=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class ProjectTeam(models.Model):
+    """A team allocation belonging to one project."""
+
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        related_name='teams',
+    )
+    name = models.CharField(max_length=100)
+    members = models.ManyToManyField(
+        User,
+        related_name='project_teams',
+        blank=True,
+    )
+
+    class Meta:
+        ordering: ClassVar[list[str]] = ['name']
+        constraints: ClassVar[list[models.UniqueConstraint]] = [
+            models.UniqueConstraint(
+                fields=['project', 'name'],
+                name='project_team_name_unique',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.project}: {self.name}'

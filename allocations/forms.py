@@ -8,7 +8,7 @@ from django.contrib.auth.forms import (
     UserCreationForm,
 )
 
-from .models import User
+from .models import Project, User
 
 
 class BootstrapFormMixin:
@@ -137,6 +137,32 @@ class UserUpdateForm(BootstrapFormMixin, UserEmailFormMixin, forms.ModelForm):
             'committed',
             'workload',
         ]
+
+
+class ProjectForm(BootstrapFormMixin, forms.ModelForm):
+    """Create or update a project."""
+
+    class Meta:
+        model = Project
+        fields: ClassVar[list[str]] = ['name']
+
+
+class ProjectMembersForm(BootstrapFormMixin, forms.Form):
+    """Choose users not yet assigned to a project."""
+
+    def __init__(self, *args, project, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.project = project
+        self.fields['members'] = forms.ModelMultipleChoiceField(
+            queryset=User.objects.exclude(pk__in=project.members.values('pk')),
+            required=False,
+            label='Users to add',
+            widget=forms.SelectMultiple(attrs={'size': 8, 'class': 'form-select'}),
+        )
+
+    def save(self):
+        self.project.members.add(*self.cleaned_data['members'])
+
 
 # Rejects a name that does not end in .csv and a file larger than 2 MB, with a readable message
 # (Note: File size is not too necessary and may be removed)
