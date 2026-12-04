@@ -6,7 +6,16 @@ other code can keep using them as views.home, views.user_list, and so on.
 
 from .allocation_views import allocations
 from .cohort_views import upload_cohort
-from .export_views import export_allocation
+from .export_views import export_allocation, export_project_allocation
+from .project_views import (
+    project_assign_teams,
+    project_delete,
+    project_detail,
+    project_list,
+    project_remove_member,
+    project_update,
+    project_update_members,
+)
 from .session_views import dashboard, home, log_in, log_out, register
 from .user_management_views import (
     password,
@@ -25,11 +34,19 @@ __all__ = [
     "allocations",
     "dashboard",
     "export_allocation",
+    "export_project_allocation",
     "home",
     "log_in",
     "log_out",
     "password",
     "profile",
+    "project_assign_teams",
+    "project_delete",
+    "project_detail",
+    "project_list",
+    "project_remove_member",
+    "project_update",
+    "project_update_members",
     "register",
     "superuser_required",
     "upload_cohort",
