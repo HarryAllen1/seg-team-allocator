@@ -34,12 +34,16 @@ Students can create their own account from the home page. Student accounts can
 view and update only their own profile; cohort import and allocation export are
 restricted to superusers and staff.
 
-Signed-in users can create projects from the Projects page. A project detail
-page lists its assigned users; only its creator can change its name, manage its
-members, assign or regenerate teams, or delete it. Team assignments are stored
-per project and use the existing allocation algorithm. Only the creator and
-project members can view project details; members see only their own team's
-roster, while the creator can see every team. User and cohort data remain global.
+Superusers and staff can create projects from the Projects page. Students only 
+see the projects they have been added to, and only students can be added as project 
+members.A project detail page lists its assigned users; only its creator can change 
+its name, manage its members, assign or regenerate teams, or delete it. Team 
+assignments are stored per project and use the existing allocation algorithm. Only 
+the creator and project members can view project details; members see only their own 
+team's roster, while the creator can see every team. User and cohort data remain global.
+
+To try the student view, log in as any of the sample users created by `seed`
+(for example `alice.ahmed`) with the password `Allocation123`.
 
 Run `python manage.py unseed` to delete all users again.
 
