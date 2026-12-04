@@ -29,10 +29,10 @@ class AllocationSettings:
 
         return AllocationOptions(
             c_score_target=self.max_c_score_spread,
-            use_gender=self.use_gender,
-            use_workload=self.use_workload,
-            use_ethnicity=self.use_ethnicity,
-            use_c_score=self.use_c_score,
+            gender_mode="soft" if self.use_gender else "ignore",
+            workload_mode="soft" if self.use_workload else "ignore",
+            ethnicity_mode="soft" if self.use_ethnicity else "ignore",
+            c_score_mode="soft" if self.use_c_score else "ignore",
             commitment_mode=self.commitment_mode,
             min_team_size=self.min_team_size,
             max_team_size=self.max_team_size,
