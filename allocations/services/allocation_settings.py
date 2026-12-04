@@ -15,7 +15,7 @@ class AllocationSettings:
     min_team_size: int = 4
     max_team_size: int = 5
     use_gender: bool = True
-    use_c_score: bool = True
+    use_c_score: bool = False
     use_ethnicity: bool = True
     use_workload: bool = True
     gender_priority: int = 10

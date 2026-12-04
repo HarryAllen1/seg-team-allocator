@@ -21,7 +21,7 @@ def make_students(count):
     ]
 
 
-# Keep the tests focused on team size, gender, ethnicity and attainment.
+# Keep the tests focused on team size, gender and ethnicity.
 SETTINGS = AllocationSettings(use_workload=False, commitment_mode="ignore")
 
 
@@ -64,3 +64,12 @@ class RunAllocationTest(TestCase):
     def test_warnings_are_a_list(self):
         run = run_allocation(make_students(8), SETTINGS)
         self.assertIsInstance(run.warnings, list)
+
+    def test_default_settings_work_when_a_c_score_is_missing(self):
+        students = make_students(8)
+        students[0].c_score = None
+        students[0].save()
+
+        run = run_allocation(students, AllocationSettings(commitment_mode="ignore", use_workload=False))
+
+        self.assertTrue(run.succeeded)

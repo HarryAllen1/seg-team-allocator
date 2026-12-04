@@ -18,7 +18,7 @@ class AllocationSettingsTest(TestCase):
         self.assertEqual((team_size.min_size, team_size.max_size), (3, 6))
 
     def test_spread_target_matches_attainment_policy(self):
-        settings = AllocationSettings(max_c_score_spread=Decimal(15))
+        settings = AllocationSettings(use_c_score=True, max_c_score_spread=Decimal(15))
         attainment = next(p for p in settings.to_policies() if isinstance(p, AttainmentSpreadPolicy))
 
         self.assertEqual(settings.to_options().c_score_target, Decimal(15))
@@ -44,5 +44,5 @@ class AllocationSettingsTest(TestCase):
         self.assertFalse(gender.is_hard)
         self.assertEqual(gender.priority, 10)
 
-    def test_default_settings_include_all_four_policies(self):
-        self.assertEqual(len(AllocationSettings().to_policies()), 4)
+    def test_default_settings_include_three_policies(self):
+        self.assertEqual(len(AllocationSettings().to_policies()), 3)
