@@ -60,6 +60,3 @@ class ExportAllocationViewTestCase(TestCase):
     def test_every_student_appears_exactly_once(self):
         emails = [line.split(',')[2] for line in self.get_lines()[1:]]
         self.assertEqual(len(emails), len(set(emails)))
-
-    def test_dashboard_links_to_the_export(self):
-        self.assertContains(self.client.get(reverse('dashboard')), self.url)

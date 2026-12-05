@@ -1,22 +1,19 @@
 {% extends 'base.html' %}
 
+{% block title %}Dashboard{% endblock %}
+
 {% block content %}
 <h1 class="h3 mb-3">Dashboard</h1>
 <p class="text-body-secondary">Welcome, {{ user.first_name }}. You are logged in as {{ user.username }}.</p>
 
 {% if user.is_student %}
-<div class="card bg-primary-subtle border-primary-subtle mb-4">
+{% for project, team in cards %}
+<div class="card bg-body-secondary mb-3">
   <div class="card-body">
-    <h2 class="h6">Your team</h2>
-    <p class="display-6 mb-0">{{ team.name|default:"Not allocated yet" }}</p>
-  </div>
-</div>
-
-<div class="card bg-body-secondary">
-  <div class="card-body">
-    <h2 class="h6 mb-3">Team members</h2>
+    <h2 class="h5">{{ project.name }}</h2>
+    <p>Your team: <strong>{{ team.name|default:"Not allocated yet" }}</strong></p>
     <ul class="list-group list-group-flush">
-      {% for member in members %}
+      {% for member in team.members.all %}
         <li class="list-group-item d-flex justify-content-between bg-transparent px-0">
           <span>{{ member.get_full_name }}{% if member == user %} <span class="text-body-secondary">(you)</span>{% endif %}</span>
           <a href="mailto:{{ member.email }}">{{ member.email }}</a>
@@ -27,7 +24,12 @@
     </ul>
   </div>
 </div>
+{% empty %}
+<p class="text-body-secondary">You haven't been added to a project yet.</p>
+{% endfor %}
 {% else %}
+{% include 'partials/project_picker.html' %}
+
 <div class="row g-3 mb-4">
   <div class="col-md-3">
     <div class="card bg-primary-subtle border-primary-subtle">
@@ -120,8 +122,14 @@
     <div class="card bg-body-secondary h-100">
       <div class="card-body d-flex flex-column">
         <h2 class="h6">Allocation</h2>
-        <p class="text-body-secondary">Download the current allocation as a CSV file.</p>
-        <a class="btn btn-primary mt-auto align-self-start" href="{% url 'export_allocation' %}">Export allocation</a>
+        {% if project and project.created_by == user %}
+          <p class="text-body-secondary">Download the teams of {{ project.name }} as a CSV file.</p>
+          <a class="btn btn-primary mt-auto align-self-start" href="{% url 'export_project_allocation' project.id %}">Export allocation</a>
+        {% elif project %}
+          <p class="text-body-secondary mb-0">Only {{ project.created_by.username }}, who created this project, can export its teams.</p>
+        {% else %}
+          <p class="text-body-secondary mb-0">Create a project to export its teams.</p>
+        {% endif %}
       </div>
     </div>
   </div>

@@ -3,11 +3,12 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from allocations.models import Team, User
+from allocations.models import ProjectTeam, User
 from allocations.tests.helpers import (
     create_superuser,
     create_user,
 )
+from allocations.tests.team_helpers import create_project
 from allocations.tests.views.superuser_view_tests import SuperuserOnlyViewTests
 
 
@@ -117,37 +118,69 @@ class UserListViewTestCase(SuperuserOnlyViewTests, TestCase):
 
     # Teams
 
+    def add_to_project(self, username):
+        """Add a user to the test project, creating the project the first time."""
+        if not hasattr(self, 'project'):
+            self.project = create_project(self.superuser)
+        user = User.objects.get(username=username)
+        self.project.members.add(user)
+        return user
+
     def put_in_team(self, username, team_name):
-        team, _ = Team.objects.get_or_create(name=team_name)
-        team.members.add(User.objects.get(username=username))
+        user = self.add_to_project(username)
+        team, _ = ProjectTeam.objects.get_or_create(project=self.project, name=team_name)
+        team.members.add(user)
 
-    def test_student_without_a_team_is_marked_and_can_be_added(self):
+    def usernames_listed(self, **filters):
+        response = self.client.get(self.url, filters)
+        return [user.username for user in response.context['page']]
+
+    def test_all_users_are_listed_to_begin_with(self):
+        self.add_to_project('johndoe')
+        self.assertEqual(self.usernames_listed(), ['janedoe', 'johndoe'])
+
+    def test_list_shows_the_projects_of_each_user(self):
+        self.add_to_project('johndoe')
+        other = create_project(self.superuser, 'Web app')
+        other.members.add(self.user)
         response = self.client.get(self.url)
-        # Only the student is marked, not the superuser.
-        self.assertContains(response, 'No team</span>', count=1)
-        self.assertContains(response, 'Choose team', count=1)
-        self.assertNotContains(response, 'Change team')
+        for name in [self.project.name, 'Web app']:
+            self.assertContains(response, f'text-primary-emphasis">{name}</span>', count=1)
+        self.assertContains(response, 'None</span>', count=1)
 
-    def test_student_in_a_team_shows_the_team_and_can_change_it(self):
-        self.put_in_team('johndoe', 'Team Alpha')
-        response = self.client.get(self.url)
-        self.assertContains(response, 'Team Alpha')
-        self.assertContains(response, 'Change team', count=1)
-        self.assertNotContains(response, 'No team</span>')
+    def test_filter_by_project_shows_only_its_members(self):
+        self.add_to_project('johndoe')
+        self.assertEqual(self.usernames_listed(project=self.project.id), ['johndoe'])
+        self.assertContains(
+            self.client.get(self.url, {'project': self.project.id}),
+            f'<option value="{self.project.id}" selected>',
+        )
 
-    def test_filter_shows_only_students_without_a_team(self):
+    def test_filter_shows_only_students_without_any_team(self):
         create_user('bobsmith', 'Bob', 'Smith')
         self.put_in_team('bobsmith', 'Alpha')
+        self.add_to_project('johndoe')
         response = self.client.get(self.url, {'team': 'none'})
         self.assertEqual([user.username for user in response.context['page']], ['johndoe'])
         self.assertContains(response, '<option value="none" selected>')
         self.assertContains(response, 'Clear search')
 
+    def test_without_a_team_looks_only_at_the_chosen_project(self):
+        self.put_in_team('johndoe', 'Alpha')
+        other = create_project(self.superuser, 'Web app')
+        other.members.add(self.user)
+        self.assertEqual(self.usernames_listed(team='none', project=other.id), ['johndoe'])
+        self.assertEqual(self.usernames_listed(team='none', project=self.project.id), [])
+
     def test_user_in_two_teams_is_listed_once(self):
         self.put_in_team('johndoe', 'Alpha')
         self.put_in_team('johndoe', 'Beta')
-        response = self.client.get(self.url)
-        self.assertEqual(len(response.context['page']), 2)
+        self.assertEqual(self.usernames_listed(), ['janedoe', 'johndoe'])
+
+    def test_unknown_project_filter_shows_everyone(self):
+        for value in ['9999', 'abc']:
+            with self.subTest(value=value):
+                self.assertEqual(self.usernames_listed(project=value), ['janedoe', 'johndoe'])
 
     # Searching
 
@@ -206,15 +239,6 @@ class UserListViewTestCase(SuperuserOnlyViewTests, TestCase):
         create_user('zed', 'Zed', 'Brown')
         self.assertEqual(self.usernames_sorted_by('name'), ['abe', 'janedoe', 'johndoe', 'zed'])
 
-    def test_sort_by_team_puts_users_without_a_team_last(self):
-        self.create_sort_test_users()
-        self.put_in_team('bobsmith', 'Alpha')
-        self.put_in_team('alicechen', 'Beta')
-        self.assertEqual(
-            self.usernames_sorted_by('team'),
-            ['bobsmith', 'alicechen', 'janedoe', 'johndoe'],
-        )
-
     def test_invalid_sort_uses_default_order(self):
         self.create_sort_test_users()
         self.assertEqual(
@@ -252,7 +276,7 @@ class UserListViewTestCase(SuperuserOnlyViewTests, TestCase):
     def test_users_that_sort_equally_keep_the_same_order(self):
         first = create_user('first', 'Sam', 'Lee')
         second = create_user('second', 'Sam', 'Lee')
-        for sort in ['name', 'team']:
+        for sort in ['name', 'username']:
             with self.subTest(sort=sort):
                 usernames = self.usernames_sorted_by(sort)
                 self.assertLess(usernames.index(first.username), usernames.index(second.username))

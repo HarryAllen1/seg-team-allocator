@@ -1,0 +1,21 @@
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
+  {% if project %}
+    <div class="d-flex align-items-center gap-2">
+      <span class="text-body-secondary">Project:</span>
+      {# <details> opens and closes without any JavaScript. #}
+      <details class="position-relative">
+        <summary class="btn btn-outline-light dropdown-toggle">{{ project.name }}</summary>
+        <ul class="dropdown-menu show mt-1">
+          {% for option in projects %}
+            <li><a class="dropdown-item {% if option == project %}active{% endif %}" href="?project={{ option.id }}">{{ option.name }}</a></li>
+          {% endfor %}
+        </ul>
+      </details>
+    </div>
+  {% else %}
+    <span class="text-body-secondary">There are no projects yet.</span>
+  {% endif %}
+  {% if not hide_new_project %}
+    <a class="btn btn-outline-primary" href="{% url 'project_list' %}">New project</a>
+  {% endif %}
+</div>
