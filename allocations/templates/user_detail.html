@@ -1,12 +1,9 @@
 {% extends 'base.html' %}
 
+{% block title %}{{ shown_user.get_full_name }}{% endblock %}
+
 {% block content %}
-  <nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-      <li class="breadcrumb-item"><a href="{% url 'user_list' %}">Users</a></li>
-      <li class="breadcrumb-item active" aria-current="page">{{ shown_user.get_full_name }}</li>
-    </ol>
-  </nav>
+  <a href="{{ back_url }}" class="btn btn-outline-light btn-sm mb-3">&larr; Back</a>
 
   <h1 class="h3 mb-3">{{ shown_user.get_full_name }} <small class="text-body-secondary">{{ shown_user.username }}</small></h1>
 
@@ -50,8 +47,6 @@
         <div class="card-body">
           <h2 class="h6 text-body-secondary">Allocation</h2>
           <dl class="mb-0">
-            <dt class="text-primary-emphasis">Team</dt>
-            <dd>{{ shown_user.teams.first.name|default:"No team" }}</dd>
             <dt class="text-primary-emphasis">C score</dt>
             <dd>{{ shown_user.c_score|default_if_none:"Not provided" }}</dd>
             <dt class="text-primary-emphasis">Committed</dt>
@@ -64,18 +59,66 @@
     </div>
   </div>
 
-  <div class="d-flex gap-2">
-    {% if user.is_superuser %}
-      <a class="btn btn-primary" href="{% url 'user_update' shown_user.id %}">Update</a>
-    {% endif %}
-    {% if shown_user.teams.exists %}
-      <a class="btn btn-outline-primary" href="{% url 'user_move' shown_user.id %}">Change team</a>
-    {% elif shown_user.is_student %}
-      <a class="btn btn-outline-primary" href="{% url 'user_auto_assign' shown_user.id %}">Auto assign</a>
-      <a class="btn btn-outline-primary" href="{% url 'user_move' shown_user.id %}">Choose team</a>
-    {% endif %}
-    {% if user.is_superuser %}
-      <a class="btn btn-outline-danger ms-auto" href="{% url 'user_delete' shown_user.id %}">Delete</a>
-    {% endif %}
+  <h2 class="h5">Projects</h2>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead>
+        <tr>
+          <th scope="col">Project</th>
+          <th scope="col">Team</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for project, status in memberships %}
+          <tr>
+            <td>
+              {# Only the creator may open a project's page. #}
+              {% if project.created_by == user %}
+                <a href="{% url 'project_detail' project.id %}">{{ project.name }}</a>
+              {% else %}
+                {{ project.name }}
+              {% endif %}
+            </td>
+            <td>
+              {% if status %}
+                <span class="badge border {% include 'partials/team_card_colour.html' %}">{{ status.team.name }}</span>
+                <span class="small ms-1">{{ status.label }}</span>
+                {% if status.problems %}
+                  <ul class="small mb-0 mt-1">
+                    {% for problem in status.problems %}
+                      <li>{{ problem }}</li>
+                    {% endfor %}
+                  </ul>
+                {% endif %}
+              {% elif shown_user.is_student %}
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">No team</span>
+              {% else %}
+                <span class="text-body-secondary">–</span>
+              {% endif %}
+            </td>
+            <td class="text-nowrap">
+              {% if status %}
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'user_move' shown_user.id %}?project={{ project.id }}&next={{ request.get_full_path|urlencode }}">Change team</a>
+              {% elif shown_user.is_student %}
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'user_auto_assign' shown_user.id %}?project={{ project.id }}&next={{ request.get_full_path|urlencode }}">Auto assign</a>
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'user_move' shown_user.id %}?project={{ project.id }}&next={{ request.get_full_path|urlencode }}">Choose team</a>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="3" class="text-body-secondary">Not in any project.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
+
+  {% if user.is_superuser %}
+    <div class="d-flex gap-2">
+      <a class="btn btn-primary" href="{% url 'user_update' shown_user.id %}">Update</a>
+      <a class="btn btn-outline-danger ms-auto" href="{% url 'user_delete' shown_user.id %}">Delete</a>
+    </div>
+  {% endif %}
 {% endblock %}

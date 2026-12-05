@@ -1,6 +1,9 @@
 {% extends 'base.html' %}
 
+{% block title %}Import cohort{% endblock %}
+
 {% block content %}
+<a href="{% url 'dashboard' %}" class="btn btn-outline-light btn-sm mb-3">&larr; Dashboard</a>
 <h1 class="h3 mb-3">Import cohort</h1>
 
 {% if has_errors %}
@@ -112,7 +115,6 @@
   </div>
   <div>
     <button type="submit" class="btn btn-primary">Upload and validate</button>
-    <a class="btn btn-link" href="{% url 'dashboard' %}">Back to dashboard</a>
   </div>
 </form>
 <p class="text-body-secondary small">
