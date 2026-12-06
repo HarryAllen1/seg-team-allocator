@@ -57,6 +57,7 @@ class ProjectAllocationSettingsTestCase(TestCase):
         self.assertContains(response, 'uses the original allocation defaults')
         self.assertEqual(response.context['form']['min_team_size'].value(), 4)
         self.assertEqual(response.context['form']['gender_aim'].value(), 'pairing')
+        self.assertEqual(response.context['form']['c_score_mode'].value(), 'ignore')
         self.project.refresh_from_db()
         self.assertIsNone(self.project.allocation_rules)
 
@@ -76,6 +77,7 @@ class ProjectAllocationSettingsTestCase(TestCase):
         self.assertIsNone(other_project.allocation_rules)
         response = self.client.get(self.settings_url)
         self.assertEqual(response.context['form']['workload_priority'].value(), 1)
+        self.assertEqual(response.context['form']['c_score_mode'].value(), 'hard')
         self.assertEqual(response.context['form']['c_score_max_spread'].value(), 2.5)
 
     def test_rejects_tied_soft_priorities(self):

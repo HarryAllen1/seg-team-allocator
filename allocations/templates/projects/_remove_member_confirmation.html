@@ -1,4 +1,4 @@
-<button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#remove-project-member-{{ member.id }}">
+<button type="button" class="btn btn-sm btn-outline-danger px-1" data-bs-toggle="modal" data-bs-target="#remove-project-member-{{ member.id }}">
   Remove
 </button>
 <div class="modal fade" id="remove-project-member-{{ member.id }}" tabindex="-1" aria-labelledby="remove-project-member-title-{{ member.id }}" aria-hidden="true">
@@ -13,7 +13,7 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-        <form method="post" action="{% url 'project_remove_member' project.id member.id %}">
+        <form method="post" action="{% url 'project_remove_member' project.id member.id %}?next={{ request.get_full_path|urlencode }}">
           {% csrf_token %}
           <button type="submit" class="btn btn-danger">Remove user</button>
         </form>

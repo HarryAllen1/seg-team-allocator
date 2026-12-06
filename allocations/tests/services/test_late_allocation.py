@@ -211,7 +211,7 @@ class ConfiguredLateAllocationTests(TestCase):
         for member in teams[1]:
             member.c_score = Decimal(20)
 
-        result = allocate_late_student(teams, cohort[-1], self.options())
+        result = allocate_late_student(teams, cohort[-1], self.options(c_score={'mode': 'soft'}))
 
         self.assertEqual(result.teams, (tuple(teams[0]), (*teams[1], cohort[-1]), tuple(teams[2])))
         self.assertFalse(result.search_limited)
@@ -234,7 +234,7 @@ class ConfiguredLateAllocationTests(TestCase):
         for member in teams[0]:
             member.c_score = Decimal(20)
 
-        result = allocate_late_student(teams, cohort[-1], self.options())
+        result = allocate_late_student(teams, cohort[-1], self.options(c_score={'mode': 'soft'}))
 
         self.assertEqual(result.teams, (tuple(cohort[1:3]), tuple(teams[1]), (cohort[-1], cohort[0])))
 

@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+
+{% block title %}Add users to {{ project.name }}{% endblock %}
+
+{% block content %}
+  <a href="{% url 'project_detail' project.id %}" class="btn btn-outline-light btn-sm">&larr; Back to {{ project.name }}</a>
+  <h1 class="h3 mt-3 mb-3">Add users to {{ project.name }}</h1>
+
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="current_page" value="{{ page.number }}">
+
+    {# Search is the first button, so pressing Enter in the box searches. #}
+    <div class="input-group mb-3" role="search">
+      <input type="search" name="q" value="{{ query }}" class="form-control" aria-label="Search students"
+             placeholder="Search by name, username or email">
+      <button type="submit" name="page" value="1" class="btn btn-outline-light">Search</button>
+      {% if query %}
+        <a class="btn btn-outline-secondary" href="?page=1">Clear search</a>
+      {% endif %}
+    </div>
+
+    <div class="card card-body bg-body-secondary mb-3">
+      <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
+        <span><strong>{{ ticked|length }}</strong> of {{ student_count }} students selected</span>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="submit" name="action" value="select_all" class="btn btn-outline-primary">Select all</button>
+          <button type="submit" name="action" value="clear" class="btn btn-outline-light">Clear selection</button>
+          <button type="submit" name="action" value="add" class="btn btn-primary">Add selected users</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle small">
+        <thead>
+          <tr>
+            <th scope="col">Add</th>
+            <th scope="col">Student</th>
+            <th scope="col">C-score</th>
+            <th scope="col">Gender</th>
+            <th scope="col" class="w-25">Ethnicity</th>
+            <th scope="col">Committed</th>
+            <th scope="col">Workload</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for student in page %}
+            <tr>
+              <td>
+                <input type="hidden" name="shown" value="{{ student.id }}">
+                <input type="checkbox" class="form-check-input" name="members" value="{{ student.id }}" id="member-{{ student.id }}"{% if student.id in ticked %} checked{% endif %}>
+              </td>
+              <td class="text-break">
+                <label for="member-{{ student.id }}" class="fw-semibold">{{ student.get_full_name }}</label>
+                {% if student.username != student.email %}<span class="text-body-secondary">({{ student.username }})</span>{% endif %}
+                <div class="text-body-secondary">{{ student.email }}</div>
+              </td>
+              <td>{{ student.c_score|default_if_none:"–" }}</td>
+              <td>{% if student.gender %}{{ student.get_gender_display }}{% else %}–{% endif %}</td>
+              <td>{% if student.ethnicity %}{{ student.get_ethnicity_display }}{% else %}–{% endif %}</td>
+              <td>{{ student.committed|yesno:"Yes,No" }}</td>
+              <td>{% if student.workload %}{{ student.get_workload_display }}{% else %}–{% endif %}</td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="7" class="text-body-secondary">
+                {% if query %}No students match your search.{% else %}There are no more students to add.{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {# These are buttons, not links, so the ticks on this page are saved first. #}
+    <nav aria-label="Student pages">
+      <ul class="pagination justify-content-center">
+        {% if page.has_previous %}
+          <li class="page-item"><button type="submit" name="page" value="1" class="page-link">First</button></li>
+          <li class="page-item"><button type="submit" name="page" value="{{ page.previous_page_number }}" class="page-link">Previous</button></li>
+        {% endif %}
+        <li class="page-item disabled"><span class="page-link">Page {{ page.number }} of {{ page.paginator.num_pages }}</span></li>
+        {% if page.has_next %}
+          <li class="page-item"><button type="submit" name="page" value="{{ page.next_page_number }}" class="page-link">Next</button></li>
+          <li class="page-item"><button type="submit" name="page" value="{{ page.paginator.num_pages }}" class="page-link">Last</button></li>
+        {% endif %}
+      </ul>
+    </nav>
+  </form>
+
+  {% if staff_accounts %}
+    <details class="border-top pt-3">
+      <summary class="text-body-secondary">Staff and superusers ({{ staff_accounts|length }}), who cannot be added</summary>
+      <ul class="list-group mt-2">
+        {% for account in staff_accounts %}
+          <li class="list-group-item d-flex justify-content-between text-body-secondary">
+            <span>{{ account.get_full_name }} · {{ account.email }}</span>
+            <span>{% if account.is_superuser %}Superuser{% else %}Staff{% endif %}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+{% endblock %}

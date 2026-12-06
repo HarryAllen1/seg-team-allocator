@@ -1,9 +1,9 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from allocations.models import Team
+from allocations.models import ProjectTeam
 from allocations.tests.helpers import create_superuser, create_user, messages_in
-from allocations.tests.team_helpers import create_team
+from allocations.tests.team_helpers import create_team, default_project
 from allocations.tests.views.superuser_view_tests import SuperuserOnlyViewTests
 
 
@@ -13,6 +13,7 @@ class UserAutoAssignViewTestCase(SuperuserOnlyViewTests, TestCase):
     def setUp(self):
         self.team = create_team('alpha', 4)
         self.user = create_user()
+        default_project().members.add(self.user)
         self.superuser = create_superuser()
         self.url = reverse('user_auto_assign', args=[self.user.id])
 
@@ -29,11 +30,11 @@ class UserAutoAssignViewTestCase(SuperuserOnlyViewTests, TestCase):
         self.client.force_login(self.superuser)
         response = self.client.get(self.url)
         self.assertContains(response, 'join <strong>alpha</strong>')
-        self.assertFalse(self.user.teams.exists())
+        self.assertFalse(self.user.project_teams.exists())
 
     def test_confirming_saves_the_suggestion(self):
         response = self.confirm()
-        self.assertEqual(self.user.teams.get(), self.team)
+        self.assertEqual(self.user.project_teams.get(), self.team)
         self.assertIn('Added John Doe to alpha.', messages_in(response))
 
     def test_unknown_user_gets_404(self):
@@ -47,7 +48,7 @@ class UserAutoAssignViewTestCase(SuperuserOnlyViewTests, TestCase):
     def test_a_suggestion_that_is_out_of_date_is_not_saved(self):
         self.client.force_login(self.superuser)
         response = self.client.post(self.url, {'plan': 'out of date'})
-        self.assertFalse(self.user.teams.exists())
+        self.assertFalse(self.user.project_teams.exists())
         self.assertIn('The teams have changed. Check the new suggestion.', messages_in(response))
 
     def test_new_team_lists_who_moves_and_is_saved(self):
@@ -59,8 +60,8 @@ class UserAutoAssignViewTestCase(SuperuserOnlyViewTests, TestCase):
 
         self.confirm()
 
-        self.assertEqual(self.user.teams.get().name, 'Team 1')
-        self.assertEqual(self.user.teams.get().members.count(), 4)
+        self.assertEqual(self.user.project_teams.get().name, 'Team 1')
+        self.assertEqual(self.user.project_teams.get().members.count(), 4)
 
     def test_student_who_cannot_be_placed_gets_a_reason(self):
         self.team.delete()
@@ -78,7 +79,7 @@ class UserAutoAssignViewTestCase(SuperuserOnlyViewTests, TestCase):
         self.client.force_login(self.superuser)
         url = reverse('user_auto_assign', args=[self.superuser.id])
         self.client.post(url, {'plan': f'{self.team.id}:[]'})
-        self.assertFalse(Team.objects.filter(members=self.superuser).exists())
+        self.assertFalse(ProjectTeam.objects.filter(members=self.superuser).exists())
 
     def test_user_page_offers_auto_assign_and_choose_team(self):
         self.client.force_login(self.superuser)
@@ -92,6 +93,13 @@ class UserAutoAssignViewTestCase(SuperuserOnlyViewTests, TestCase):
         response = self.client.get(reverse('user_detail', args=[self.user.id]))
         self.assertNotContains(response, 'Auto assign')
 
-    def test_users_list_offers_auto_assign(self):
+    def test_list_of_students_without_a_team_links_to_their_page(self):
         self.client.force_login(self.superuser)
-        self.assertContains(self.client.get(reverse('user_list'), {'team': 'none'}), self.url)
+        response = self.client.get(reverse('user_list'), {'team': 'none'})
+        self.assertContains(response, reverse('user_detail', args=[self.user.id]))
+
+    def test_user_outside_the_project_is_not_assigned(self):
+        default_project().members.remove(self.user)
+        self.client.force_login(self.superuser)
+        response = self.client.get(self.url, follow=True)
+        self.assertIn('Add this user to the project before placing them in a team.', messages_in(response))

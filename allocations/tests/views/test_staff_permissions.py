@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from allocations.tests.helpers import create_staff, create_superuser, create_user
-from allocations.tests.team_helpers import create_team
+from allocations.tests.team_helpers import create_team, default_project
 
 
 class StaffPermissionsTestCase(TestCase):
@@ -13,6 +13,7 @@ class StaffPermissionsTestCase(TestCase):
     def setUp(self):
         create_team('alpha', 4)
         self.student = create_user()
+        default_project().members.add(self.student)
         self.client.force_login(create_staff())
 
     def account_urls(self):
@@ -41,7 +42,7 @@ class StaffPermissionsTestCase(TestCase):
         url = reverse('user_auto_assign', args=[self.student.id])
         plan = self.client.get(url).context['plan']
         self.client.post(url, {'plan': plan})
-        self.assertTrue(self.student.teams.exists())
+        self.assertTrue(self.student.project_teams.exists())
 
     def test_staff_cannot_manage_accounts(self):
         for url in self.account_urls():
@@ -51,7 +52,7 @@ class StaffPermissionsTestCase(TestCase):
 
     def test_staff_dashboard_links_to_the_allocation_pages(self):
         response = self.client.get(reverse('dashboard'))
-        for name in ['upload_cohort', 'export_allocation', 'allocations', 'user_list']:
+        for name in ['upload_cohort', 'allocations', 'user_list']:
             with self.subTest(name=name):
                 self.assertContains(response, f'href="{reverse(name)}"')
 

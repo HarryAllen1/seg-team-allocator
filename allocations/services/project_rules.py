@@ -28,7 +28,7 @@ def default_rule_config():
         for key in CATEGORY_COUNTS
     }
     rules['c_score'] = {
-        'mode': 'soft', 'aim': 'similarity', 'max_spread': 10,
+        'mode': 'ignore', 'aim': 'similarity', 'max_spread': 10,
         'bands': [[0, 39.99], [40, 69.99], [70, 100]],
     }
     return {'min_team_size': 4, 'max_team_size': 5, 'order': list(RULE_KEYS), 'rules': rules}

@@ -1,12 +1,15 @@
 {% extends 'base.html' %}
 
+{% block title %}{{ project.name }}{% endblock %}
+
 {% block content %}
   <div class="d-flex justify-content-between align-items-start mb-3">
     <div>
-      <a href="{% url 'project_list' %}" class="link-secondary">Projects</a>
-      <h1 class="h3 mt-2 mb-1">{{ project.name }}</h1>
+      <a href="{% url 'project_list' %}" class="btn btn-outline-light btn-sm">&larr; All projects</a>
+      <h1 class="h3 mt-3 mb-1">{{ project.name }}</h1>
       <p class="text-body-secondary mb-0">
-        Created by {{ project.created_by.username }} on {{ project.created_at }}
+        Created by {{ project.created_by.username }} on {{ project.created_at|date:"j M Y" }}
+        {% if is_creator %}· {{ member_count }} members · {{ team_count }} teams{% endif %}
       </p>
     </div>
     {% if is_member %}
@@ -15,77 +18,30 @@
   </div>
 
   {% if is_creator %}
-    <div class="row g-3 mb-4">
-      <div class="col-lg-6">
-        <form method="post" action="{% url 'project_update' project.id %}" class="card card-body bg-body-secondary h-100">
+    <div class="d-flex flex-wrap gap-2 mb-4">
+      {% if can_assign_teams %}
+        <form method="post" action="{% url 'project_assign_teams' project.id %}">
           {% csrf_token %}
-          <h2 class="h5">Project details</h2>
-          <div class="mb-3">
-            <label for="{{ project_form.name.id_for_label }}" class="form-label">Project name</label>
-            {{ project_form.name }}
-            {% for error in project_form.name.errors %}
-              <div class="text-danger small">{{ error }}</div>
-            {% endfor %}
-          </div>
-          <button type="submit" class="btn btn-primary align-self-start">Update project</button>
-        </form>
-      </div>
-      <div class="col-lg-6">
-        <form method="post" action="{% url 'project_update_members' project.id %}" class="card card-body bg-body-secondary h-100">
-          {% csrf_token %}
-          <h2 class="h5">Add users</h2>
-          <label for="{{ members_form.members.id_for_label }}" class="form-label">Users to add</label>
-          {{ members_form.members }}
-          <div class="form-text mb-3">Hold Ctrl (or Cmd on Mac) to select multiple users.</div>
-          {% for error in members_form.members.errors %}
-            <div class="text-danger small mb-2">{{ error }}</div>
-          {% endfor %}
-          {% if members_form.members.field.queryset %}
-            <button type="submit" class="btn btn-primary align-self-start">Add selected users</button>
+          {% if has_teams %}
+            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#regenerate-teams-{{ project.id }}">
+              Regenerate teams
+            </button>
           {% else %}
-            <p class="text-body-secondary mb-0">All users have already been added.</p>
+            <button type="submit" class="btn btn-primary">Assign teams</button>
           {% endif %}
         </form>
-      </div>
-      {% if can_assign_teams %}
-        <div class="col-lg-6">
-          <form method="post" action="{% url 'project_assign_teams' project.id %}" class="card card-body bg-body-secondary h-100">
-            {% csrf_token %}
-            <h2 class="h5">Team allocation</h2>
-            <p>
-              {% if has_teams %}
-                Run the allocator again for the current project members.
-              {% else %}
-                Use the current allocation algorithm to assign project members to teams.
-              {% endif %}
-            </p>
-            {% if has_teams %}
-              <button type="button" class="btn btn-primary align-self-start" data-bs-toggle="modal" data-bs-target="#regenerate-teams-{{ project.id }}">
-                Regenerate teams
-              </button>
-            {% else %}
-              <button type="submit" class="btn btn-primary align-self-start">Assign teams</button>
-            {% endif %}
-            {% if not user.is_student %}
-              <a class="btn btn-outline-secondary align-self-start mt-2" href="{% url 'project_allocation_settings' project.id %}">
-                Allocation settings
-              </a>
-            {% endif %}
-          </form>
-        </div>
       {% endif %}
+      {% if not user.is_student %}
+        <a class="btn btn-outline-secondary" href="{% url 'project_allocation_settings' project.id %}">Allocation settings</a>
+      {% endif %}
+      <a class="btn btn-outline-primary" href="{% url 'project_add_users' project.id %}">Add users</a>
       {% if has_teams %}
-        <div class="col-lg-6">
-          <div class="card card-body bg-body-secondary h-100">
-            <h2 class="h5">Export allocation</h2>
-            <p>Download this project's assigned teams as a CSV file.</p>
-            <a class="btn btn-primary align-self-start" href="{% url 'export_project_allocation' project.id %}">
-              Download CSV
-            </a>
-          </div>
-        </div>
+        <a class="btn btn-outline-primary" href="{% url 'export_project_allocation' project.id %}">Download CSV</a>
       {% endif %}
     </div>
+    {% for error in members_form.members.errors %}
+      <div class="alert alert-danger">{{ error }}</div>
+    {% endfor %}
     {% if can_assign_teams and has_teams %}
       <div class="modal fade" id="regenerate-teams-{{ project.id }}" tabindex="-1" aria-labelledby="regenerate-teams-title-{{ project.id }}" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -107,6 +63,82 @@
           </div>
         </div>
       </div>
+    {% endif %}
+
+    {% if statuses %}
+      {% include 'partials/team_cards.html' %}
+    {% else %}
+      <p class="text-body-secondary">Teams have not yet been assigned.</p>
+    {% endif %}
+
+    {% if unassigned_members %}
+      <h2 class="h5">Not assigned to a team</h2>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle text-break">
+          <thead>
+            <tr><th scope="col" class="w-25">Name</th><th scope="col" class="w-25">Username</th><th scope="col" class="w-25">Email</th><th scope="col" class="w-25">Actions</th></tr>
+          </thead>
+          <tbody>
+            {% for member in unassigned_members %}
+              <tr>
+                <td>{{ member.get_full_name }}</td>
+                <td>{{ member.username }}{% if member.pk == request.user.pk %} <span class="text-body-secondary">(you)</span>{% endif %}</td>
+                <td><a href="mailto:{{ member.email }}">{{ member.email }}</a></td>
+                <td>
+                  {% if not user.is_student and project.allocation_rules is not None and has_teams %}
+                    <form method="post" action="{% url 'project_place_member' project.id member.id %}" class="d-inline">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-sm btn-primary">Place in a team</button>
+                    </form>
+                  {% endif %}
+                  {% include 'projects/_remove_member_confirmation.html' %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if unassigned_members.paginator.num_pages > 1 %}
+        <nav aria-label="Unassigned member pages">
+          <ul class="pagination justify-content-center">
+            {% if unassigned_members.has_previous %}
+              <li class="page-item"><a class="page-link" href="{% querystring unassigned=1 %}">First</a></li>
+              <li class="page-item"><a class="page-link" href="{% querystring unassigned=unassigned_members.previous_page_number %}">Previous</a></li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">Page {{ unassigned_members.number }} of {{ unassigned_members.paginator.num_pages }}</span></li>
+            {% if unassigned_members.has_next %}
+              <li class="page-item"><a class="page-link" href="{% querystring unassigned=unassigned_members.next_page_number %}">Next</a></li>
+              <li class="page-item"><a class="page-link" href="{% querystring unassigned=unassigned_members.paginator.num_pages %}">Last</a></li>
+            {% endif %}
+          </ul>
+        </nav>
+      {% endif %}
+    {% endif %}
+
+    <h2 class="h5 border-top pt-3 mt-4">Manage project</h2>
+    <details class="mb-3" {% if project_form.errors %}open{% endif %}>
+      <summary class="btn btn-outline-secondary">Rename project</summary>
+      <form method="post" action="{% url 'project_update' project.id %}" class="card card-body bg-body-secondary mt-2">
+        {% csrf_token %}
+        <div class="mb-3">
+          <label for="{{ project_form.name.id_for_label }}" class="form-label">Project name</label>
+          {{ project_form.name }}
+          {% for error in project_form.name.errors %}
+            <div class="text-danger small">{{ error }}</div>
+          {% endfor %}
+        </div>
+        <button type="submit" class="btn btn-primary align-self-start">Update project</button>
+      </form>
+    </details>
+    {% if member_count %}
+      <details class="mb-3">
+        <summary class="btn btn-outline-danger">Remove all members</summary>
+        <form method="post" action="{% url 'project_remove_all_members' project.id %}" class="alert alert-danger mt-2">
+          {% csrf_token %}
+          <p>This removes all {{ member_count }} members from {{ project.name }} and deletes its teams. Accounts are not deleted.</p>
+          <button type="submit" class="btn btn-danger">Yes, remove all members</button>
+        </form>
+      </details>
     {% endif %}
     <button type="button" class="btn btn-outline-danger mb-4" data-bs-toggle="modal" data-bs-target="#delete-project-{{ project.id }}">
       Delete project
@@ -131,70 +163,11 @@
         </div>
       </div>
     </div>
-  {% endif %}
-
-  {% if is_creator %}
-    {% for team in project_teams %}
-      <h2 class="h5">{{ team.name }}</h2>
-      {% if team.rule_results %}
-        <ul class="list-inline small text-body-secondary mb-2" aria-label="Allocation rule results">
-          {% for result in team.rule_results %}
-            <li class="list-inline-item border rounded px-2 py-1 mb-1">{{ result }}</li>
-          {% endfor %}
-        </ul>
-      {% endif %}
-      <div class="table-responsive mb-4">
-        <table class="table table-hover align-middle">
-          <thead>
-            <tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col">Email</th><th scope="col">Actions</th></tr>
-          </thead>
-          <tbody>
-            {% for member in team.members.all %}
-              <tr>
-                <td>{{ member.get_full_name }}</td>
-                <td>{{ member.username }}{% if member.pk == request.user.pk %} <span class="text-body-secondary">(you)</span>{% endif %}</td>
-                <td><a href="mailto:{{ member.email }}">{{ member.email }}</a></td>
-                <td>{% include 'projects/_remove_member_confirmation.html' %}</td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% empty %}
-      <p class="text-body-secondary">Teams have not yet been assigned.</p>
-    {% endfor %}
-    {% if unassigned_members %}
-      <h2 class="h5">Not assigned to a team</h2>
-      <div class="table-responsive">
-        <table class="table table-hover align-middle">
-          <thead>
-            <tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col">Email</th><th scope="col">Actions</th></tr>
-          </thead>
-          <tbody>
-            {% for member in unassigned_members %}
-              <tr>
-                <td>{{ member.get_full_name }}</td>
-                <td>{{ member.username }}{% if member.pk == request.user.pk %} <span class="text-body-secondary">(you)</span>{% endif %}</td>
-                <td><a href="mailto:{{ member.email }}">{{ member.email }}</a></td>
-                <td>
-                  {% if not user.is_student and project.allocation_rules is not None and has_teams %}
-                    <form method="post" action="{% url 'project_place_member' project.id member.id %}" class="d-inline">
-                      {% csrf_token %}
-                      <button type="submit" class="btn btn-sm btn-primary">Place in a team</button>
-                    </form>
-                  {% endif %}
-                  {% include 'projects/_remove_member_confirmation.html' %}
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% endif %}
-  {% elif own_team %}
+  {% else %}
+  {% if own_team %}
     <h2 class="h5">{{ own_team.name }}</h2>
     <div class="table-responsive">
-      <table class="table table-hover align-middle">
+      <table class="table table-hover align-middle text-break">
         <thead>
           <tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col">Email</th></tr>
         </thead>
@@ -211,5 +184,6 @@
     </div>
   {% else %}
     <p class="text-body-secondary">The project creator has not yet assigned teams.</p>
+  {% endif %}
   {% endif %}
 {% endblock %}

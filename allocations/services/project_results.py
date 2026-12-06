@@ -12,6 +12,7 @@ from allocations.services.allocation import (
 from allocations.services.allocation_runner import AllocationRun, run_allocation
 from allocations.services.allocation_settings import AllocationSettings
 from allocations.services.project_rules import options_for_rules
+from allocations.services.team_status import TeamStatus, team_statuses
 
 
 def run_project_allocation(members, rules):
@@ -28,23 +29,30 @@ def run_project_allocation(members, rules):
     )
 
 
-def populate_project_results(context, project):
-    if not context['is_creator'] or project.allocation_rules is None:
-        return context
-    options = options_for_rules(project.allocation_rules)
-    teams = list(context['project_teams'])
+def project_team_statuses(teams, rules):
+    if rules is None:
+        return team_statuses(teams)
+
+    options = options_for_rules(rules)
+    teams = list(teams.prefetch_related('members'))
     rosters = [list(team.members.all()) for team in teams]
     gender_counts = count_genders(chain.from_iterable(rosters))
+    statuses = []
     for team, roster in zip(teams, rosters, strict=True):
+        team_status = TeamStatus(team)
         size = len(roster)
         within_limits = options.min_team_size <= size <= options.max_team_size
+        if not within_limits:
+            team_status.hard_problems.append('Team size is outside the allowed range.')
         status = 'met' if within_limits else 'unmet'
         limits = f'{options.min_team_size} to {options.max_team_size}'
-        team.rule_results = [f'Team size (hard, {status}): {size} students, allowed {limits}.']
+        team_status.rule_results.append(f'Team size (hard, {status}): {size} students, allowed {limits}.')
         for result in rule_observations(roster, options, gender_counts):
             status = result['mode']
             if status == 'hard':
                 status += ', met' if result['passes'] else ', unmet'
-            team.rule_results.append(f"{result['label']} ({status}, {result['aim']}): {result['measurement']}")
-    context['project_teams'] = teams
-    return context
+                if not result['passes']:
+                    team_status.hard_problems.append(f"{result['label']} hard rule is unmet.")
+            team_status.rule_results.append(f"{result['label']} ({status}, {result['aim']}): {result['measurement']}")
+        statuses.append(team_status)
+    return statuses

@@ -1,0 +1,54 @@
+{# The team cards of the project page and the allocations page. "statuses" is one page of TeamStatus. #}
+<div class="row g-3 mb-3">
+  {% for status in statuses %}
+    <div class="col-md-6 col-lg-4">
+      <div class="card {% include 'partials/team_card_colour.html' %} h-100">
+        <div class="card-body">
+          <h2 class="h6 mb-1">{{ status.team.name }} <span class="text-body-secondary">({{ status.team.members.all|length }} student{{ status.team.members.all|length|pluralize }})</span></h2>
+          <p class="mb-2"><span class="badge fs-6 border {% include 'partials/team_card_colour.html' %}">{{ status.label }}</span></p>
+          <ul class="list-group list-group-flush">
+            {% for member in status.team.members.all %}
+              <li class="list-group-item d-flex justify-content-between align-items-center gap-2 bg-transparent px-0">
+                <div class="text-break small">
+                  <div class="fw-semibold">
+                    {% if user.is_student %}
+                      {{ member.get_full_name }}
+                    {% else %}
+                      <a class="link-body-emphasis" href="{% url 'user_detail' member.id %}?next={{ request.get_full_path|urlencode }}">{{ member.get_full_name }}</a>
+                    {% endif %}
+                    {% if member.pk == user.pk %}<span class="text-body-secondary">(you)</span>{% endif %}
+                  </div>
+                  <a href="mailto:{{ member.email }}">{{ member.email }}</a>
+                </div>
+                <div class="d-flex flex-column gap-1">
+                  {% if is_creator %}
+                    {% include 'projects/_remove_member_confirmation.html' %}
+                  {% endif %}
+                  {% if not user.is_student %}
+                    <a class="btn btn-sm btn-primary px-1 text-nowrap" href="{% url 'user_move' member.id %}?project={{ project.id }}&next={{ request.get_full_path|urlencode }}">Change team</a>
+                  {% endif %}
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+          {% if is_creator and not user.is_student and status.rule_results %}
+            <ul class="small mt-2 mb-0" aria-label="Allocation rule results">
+              {% for result in status.rule_results %}
+                <li>{{ result }}</li>
+              {% endfor %}
+            </ul>
+          {% elif status.problems %}
+            <ul class="small mt-2 mb-0">
+              {% for problem in status.problems %}
+                <li>{{ problem }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+{% if statuses.paginator.num_pages > 1 %}
+  {% include 'partials/pagination.html' with page=statuses label='Team pages' %}
+{% endif %}
