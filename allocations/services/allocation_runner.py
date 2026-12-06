@@ -19,6 +19,15 @@ class AllocationRun:
     def succeeded(self):
         """Return True when an allocation was produced."""
         return self.error is None
+    
+def _use_team_names(warnings, names):
+    """Replace the "Team N" prefix in each warning with that team's name."""
+    names_by_label = {f"Team {number}": name for number, name in enumerate(names, start=1)}
+    renamed = []
+    for warning in warnings:
+        label, separator, message = warning.partition(":")
+        renamed.append(f"{names_by_label.get(label, label)}{separator}{message}")
+    return renamed
 
 
 def run_allocation(students, settings):
@@ -35,6 +44,6 @@ def run_allocation(students, settings):
     return AllocationRun(
         allocation=allocation,
         evaluation=evaluation,
-        warnings=list(result.warnings),
+        warnings=_use_team_names(result.warnings, allocation),
         search_limited=result.search_limited,
     )
