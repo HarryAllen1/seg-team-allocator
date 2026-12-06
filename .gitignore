@@ -35,6 +35,8 @@ pip-delete-this-directory.txt
 # Virtual environments
 venv/
 .venv/
+node_modules/
+.cloudflare/
 env/
 .env/
 ENV/
@@ -47,6 +49,7 @@ __pypackages__/
 .env
 .env.*
 !.env.example
+!.env.production.example
 
 # Test, type checking and linting caches
 .pytest_cache/

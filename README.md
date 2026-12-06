@@ -16,6 +16,35 @@ The members of the team are, in alphabetical order:
 
 The system has been deployed at [_insert url here_](*url*)
 
+### Deploying to Cloudflare Containers
+
+The Django app runs in a Cloudflare Container behind a Worker. Container filesystems
+are ephemeral, so production uses PostgreSQL through `DATABASE_URL`; local
+development continues to use SQLite. Cloudflare Containers currently require a
+Workers Paid plan, and Workers, Durable Objects, and container usage can all be
+billed.
+
+1. Install Docker and a Node.js version supported by `cf` (currently 22.23+,
+   24.22+, or 26.12+), then run `npm install`.
+2. Sign in with `npx cf auth login`.
+3. Create a PostgreSQL database with a provider that accepts direct connections.
+   The database must be reachable from the container.
+4. Copy `.env.production.example` to `.env.production`. Generate a key with
+   `python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"`
+   and set it as `DJANGO_SECRET_KEY`. Also set the database provider's
+   `DATABASE_URL` and the actual Worker hostname in `DJANGO_ALLOWED_HOSTS` and
+   `DJANGO_CSRF_TRUSTED_ORIGINS`. Include `container` in the allowed hosts.
+5. Deploy with `npx cf deploy --secrets-file .env.production`.
+
+The secrets file is ignored by Git. Do not commit it or use the sample accounts
+and passwords on a public deployment. The container applies database migrations
+when it starts. Container requests require Internet access to reach PostgreSQL;
+the Worker routes the app to one container instance. Existing records in a local
+`db.sqlite3` are not copied automatically; migrate any data you need separately.
+
+For local development, the existing SQLite-based setup is unchanged. Set
+`DJANGO_DEBUG=False` only when all production settings and secrets are present.
+
 ## Getting started
 
 ```

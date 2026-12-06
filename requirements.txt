@@ -1,5 +1,9 @@
 asgiref==3.13.0
+dj-database-url==2.3.0
 Django==6.1.4
+gunicorn==23.0.0
+psycopg[binary]==3.3.9
 ruff==0.17.6
 sqlparse==0.6.1
 coverage==7.18.0
+whitenoise==6.9.0

@@ -1,0 +1,15 @@
+.git
+.venv
+venv
+__pycache__
+*.py[cod]
+*.sqlite3
+.env
+.env.*
+.ruff_cache
+.coverage
+htmlcov
+staticfiles
+media
+node_modules
+package-lock.json
