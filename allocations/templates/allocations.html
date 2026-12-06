@@ -3,38 +3,21 @@
 {% block title %}Allocations{% endblock %}
 
 {% block content %}
+  <a href="{% url 'dashboard' %}" class="btn btn-outline-light btn-sm mb-3">&larr; Dashboard</a>
   <h1 class="h3 mb-3">Allocations</h1>
+  {% include 'partials/project_picker.html' with hide_new_project=True %}
   <p class="text-body-secondary">
     Green teams follow every rule, amber teams miss a soft rule and
     red teams break a hard rule such as the team size.
   </p>
 
-  <div class="row g-3 mb-4">
-    {% for status in statuses %}
-      <div class="col-md-4">
-        <div class="card {% include 'partials/team_card_colour.html' %} h-100">
-          <div class="card-body">
-            <h2 class="h6">{{ status.team.name }} ({{ status.team.members.all|length }} students)</h2>
-            <p class="small mb-2">{{ status.label }}</p>
-            <ul class="list-unstyled">
-              {% for member in status.team.members.all %}
-                <li><a href="{% url 'user_detail' member.id %}">{{ member.get_full_name }}</a></li>
-              {% endfor %}
-            </ul>
-            {% if status.problems %}
-              <ul class="small mb-0">
-                {% for problem in status.problems %}
-                  <li>{{ problem }}</li>
-                {% endfor %}
-              </ul>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-    {% empty %}
-      <p class="text-body-secondary">There are no teams yet.</p>
-    {% endfor %}
-  </div>
-
-  <a class="btn btn-secondary" href="{% url 'dashboard' %}">Back to dashboard</a>
+  {% if statuses %}
+    {% include 'partials/team_cards.html' %}
+  {% elif project %}
+    <p class="text-body-secondary">
+      This project has no teams yet. <a href="{% url 'project_detail' project.id %}">Open the project</a> to assign them.
+    </p>
+  {% else %}
+    <p class="text-body-secondary">There are no teams yet.</p>
+  {% endif %}
 {% endblock %}

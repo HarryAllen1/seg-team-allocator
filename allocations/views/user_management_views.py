@@ -6,12 +6,13 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import F, Min, Q
+from django.db.models import Q
 from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from allocations.forms import PasswordForm, ProfileForm, UserCreateForm, UserUpdateForm
-from allocations.models import Team, User
+from allocations.models import Project, User
 from allocations.services.allocation import (
     DEFAULT_ALLOCATION_OPTIONS,
     AllocationError,
@@ -22,6 +23,8 @@ from allocations.services.auto_assign import (
     suggest_team,
     suggestion_code,
 )
+from allocations.services.project_choice import selected_project
+from allocations.services.return_to import page_to_return_to
 from allocations.services.team_status import (
     POLICIES,
     check_adding,
@@ -36,8 +39,6 @@ USERS_PER_PAGE = 10
 USER_SORTS = {
     'name': ('Name A to Z', [Lower('first_name'), Lower('last_name')]),
     'username': ('Username A to Z', [Lower('username')]),
-    # Users without a team go to the bottom.
-    'team': ('Team A to Z', [F('team_name').asc(nulls_last=True), Lower('first_name'), Lower('last_name')]),
 }
 
 
@@ -118,14 +119,25 @@ def search_users(users, query):
 
 @staff_required
 def user_list(request):
-    """Show a list of users, a page at a time, optionally searched, filtered and sorted."""
-    users = User.objects.annotate(team_name=Min('teams__name')).prefetch_related('teams')
+    """Show all users, a page at a time, optionally searched, filtered and sorted."""
+    users = User.objects.prefetch_related('member_projects')
     query = request.GET.get('q', '').strip()
     if query:
         users = search_users(users, query)
-    without_team = request.GET.get('team') == 'none'
-    if without_team:
-        users = users.filter(team_name__isnull=True, is_staff=False, is_superuser=False)
+
+    chosen = request.GET.get('project', '')
+    project = Project.objects.filter(pk=chosen).first() if chosen.isdigit() else None
+    if project:
+        users = users.filter(member_projects=project)
+
+    show = request.GET.get('team', '')
+    if show == 'none':
+        users = users.filter(is_staff=False, is_superuser=False)
+        if project:
+            users = users.exclude(project_teams__project=project)
+        else:
+            users = users.filter(project_teams__isnull=True)
+
     sort = request.GET.get('sort', 'name')
     if sort not in USER_SORTS:
         sort = 'name'
@@ -134,9 +146,11 @@ def user_list(request):
     paginator = Paginator(users, USERS_PER_PAGE)
     page = paginator.get_page(request.GET.get('page'))
     return render(request, 'user_list.html', {
+        'project': project,
+        'projects': Project.objects.all(),
         'page': page,
         'query': query,
-        'without_team': without_team,
+        'show': show,
         'sort': sort,
         'sort_options': [(key, label) for key, (label, _) in USER_SORTS.items()],
     })
@@ -144,11 +158,20 @@ def user_list(request):
 
 @staff_required
 def user_detail(request, user_id):
-    """Show the details of a single user."""
+    """Show the details of a single user, and their team in each of their projects."""
     # Templates already use the name "user" for the logged in user,
     # so the user being shown is called "shown_user" instead.
     shown_user = get_object_or_404(User, id=user_id)
-    return render(request, 'user_detail.html', {'shown_user': shown_user})
+    memberships = []
+    for project in shown_user.member_projects.select_related('created_by'):
+        statuses = team_statuses(project.teams.order_by('pk'))
+        own = [status for status in statuses if shown_user in status.team.members.all()]
+        memberships.append((project, own[0] if own else None))
+    return render(request, 'user_detail.html', {
+        'shown_user': shown_user,
+        'memberships': memberships,
+        'back_url': page_to_return_to(request, reverse('user_list')),
+    })
 
 
 @superuser_required
@@ -177,7 +200,7 @@ def user_update(request, user_id):
             return redirect('user_detail', user_id=shown_user.id)
     else:
         form = UserUpdateForm(instance=shown_user)
-    return render(request, 'user_form.html', {'form': form, 'title': 'Update user'})
+    return render(request, 'user_form.html', {'form': form, 'title': 'Update user', 'shown_user': shown_user})
 
 
 @superuser_required
@@ -196,32 +219,40 @@ def user_delete(request, user_id):
 
 @staff_required
 def user_move(request, user_id):
-    """Show the teams, and move the student to the one chosen (or add them, if they have no team)."""
+    """Show the project's teams, and move the student to the one chosen (or add them, if they have no team)."""
     shown_user = get_object_or_404(User, id=user_id)
-    current_team = shown_user.teams.first()
+    project = selected_project(request)
+    back_url = page_to_return_to(request, reverse('user_detail', args=[shown_user.id]))
+    current_team = shown_user.project_teams.filter(project=project).first()
     if current_team is None and not shown_user.is_student:
         messages.error(request, 'Staff accounts cannot be placed in a team.')
-        return redirect('user_detail', user_id=shown_user.id)
+        return redirect(back_url)
+    if project is None or not project.members.filter(pk=shown_user.pk).exists():
+        messages.error(request, 'Add this user to the project before placing them in a team.')
+        return redirect(back_url)
+    teams = project.teams.order_by('pk')
 
     adding = current_team is None
     action, past = ('Add', 'added') if adding else ('Move', 'moved')
     context = {
         'shown_user': shown_user,
-        'statuses': team_statuses(),
+        'project': project,
+        'statuses': team_statuses(teams),
         'current_team': current_team,
         'action': action,
         'past': past,
+        'back_url': back_url,
     }
     if request.method == 'POST':
-        target = get_object_or_404(Team, id=request.POST.get('team'))
+        target = get_object_or_404(teams, id=request.POST.get('team'))
         try:
             if adding:
-                outcome = check_adding(shown_user, target.name)
+                outcome = check_adding(shown_user, target.name, teams)
             else:
-                outcome = amend_allocation(current_allocation(), shown_user.email, target.name, POLICIES)
+                outcome = amend_allocation(current_allocation(teams), shown_user.email, target.name, POLICIES)
         except AmendmentError as error:
             messages.error(request, str(error))
-            return redirect('user_detail', user_id=shown_user.id)
+            return redirect(back_url)
 
         # A change that breaks a new hard rule is blocked, unless "anyway" was pressed.
         hard_problems = new_hard_violations(outcome)
@@ -240,7 +271,7 @@ def user_move(request, user_id):
             messages.warning(request, f'{done} anyway. The allocation is no longer valid.')
         else:
             messages.success(request, f'{done}.')
-        return redirect('user_detail', user_id=shown_user.id)
+        return redirect(back_url)
 
     return render(request, 'user_move.html', context)
 
@@ -249,25 +280,31 @@ def user_move(request, user_id):
 def user_auto_assign(request, user_id):
     """Suggest a team for a student who has none, and save it when confirmed."""
     shown_user = get_object_or_404(User, id=user_id)
-    if shown_user.teams.exists() or not shown_user.is_student:
+    project = selected_project(request)
+    back_url = page_to_return_to(request, reverse('user_detail', args=[shown_user.id]))
+    if project is None or not project.members.filter(pk=shown_user.pk).exists():
+        messages.error(request, 'Add this user to the project before placing them in a team.')
+        return redirect(back_url)
+    if shown_user.project_teams.filter(project=project).exists() or not shown_user.is_student:
         messages.error(request, 'Only a student without a team can be assigned.')
-        return redirect('user_detail', user_id=shown_user.id)
+        return redirect(back_url)
     try:
-        team, movers = suggest_team(shown_user)
+        team, movers = suggest_team(shown_user, project)
     except AllocationError as error:
         messages.error(request, str(error))
-        return redirect('user_detail', user_id=shown_user.id)
+        return redirect(back_url)
 
     # The suggestion is only saved if it is still the one that was shown.
     plan = suggestion_code(team, movers)
     if request.method == 'POST':
         if request.POST.get('plan') == plan:
-            team = save_placement(shown_user, team, movers)
+            team = save_placement(shown_user, project, team, movers)
             messages.success(request, f'Added {shown_user.get_full_name()} to {team.name}.')
             if team.members.count() < DEFAULT_ALLOCATION_OPTIONS.min_team_size:
                 messages.warning(request, f'{team.name} still has too few students.')
-            return redirect('user_detail', user_id=shown_user.id)
+            return redirect(back_url)
         messages.warning(request, 'The teams have changed. Check the new suggestion.')
 
-    context = {'shown_user': shown_user, 'team': team, 'movers': movers, 'plan': plan}
+    moving = [(member, member.project_teams.filter(project=project).first()) for member in movers]
+    context = {'shown_user': shown_user, 'project': project, 'team': team, 'moving': moving, 'plan': plan, 'back_url': back_url}
     return render(request, 'user_auto_assign.html', context)

@@ -4,6 +4,7 @@
 
 {% block content %}
   <h1 class="h3 mb-3">Auto assign {{ shown_user.get_full_name }}</h1>
+  <p class="text-body-secondary">Project: {{ project.name }}</p>
 
   <div class="card bg-body-secondary mb-3">
     <div class="card-body">
@@ -12,8 +13,8 @@
       {% else %}
         <p>No team has room, so a new team would be made. These students would move into it:</p>
         <ul class="mb-0">
-          {% for member in movers %}
-            <li>{{ member.get_full_name }} (from {{ member.teams.first.name }})</li>
+          {% for member, old_team in moving %}
+            <li>{{ member.get_full_name }} (from {{ old_team.name }})</li>
           {% endfor %}
         </ul>
       {% endif %}
@@ -24,6 +25,6 @@
     {% csrf_token %}
     <input type="hidden" name="plan" value="{{ plan }}">
     <button type="submit" class="btn btn-primary">Confirm</button>
-    <a class="btn btn-secondary" href="{% url 'user_detail' shown_user.id %}">Cancel</a>
+    <a class="btn btn-outline-secondary" href="{{ back_url }}">Cancel</a>
   </form>
 {% endblock %}

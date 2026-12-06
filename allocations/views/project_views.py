@@ -3,19 +3,28 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from allocations.forms import ProjectForm, ProjectMembersForm
 from allocations.models import Project, ProjectTeam
-from allocations.services.allocation import AllocationError, allocate_students
+from allocations.services.allocation_runner import run_allocation
+from allocations.services.allocation_settings import AllocationSettings
+from allocations.services.return_to import page_to_return_to
+from allocations.services.team_status import TEAMS_PER_PAGE, team_statuses
 
 
 @login_required
 def project_list(request):
-    """List projects and allow signed-in users to create one."""
+    """List projects. Staff can create them while students only see projects they belong to."""
+
+    user = request.user
     if request.method == 'POST':
+        if user.is_student:
+            raise PermissionDenied
         form = ProjectForm(request.POST)
         if form.is_valid():
             project = form.save(commit=False)
@@ -24,9 +33,11 @@ def project_list(request):
             messages.success(request, 'The project has been created.')
             return redirect('project_detail', project_id=project.pk)
     else:
-        form = ProjectForm()
+        form = None if user.is_student else ProjectForm()
 
-    projects = Project.objects.select_related('created_by').order_by('-created_at', 'name')
+    projects = user.member_projects.all() if user.is_student else Project.objects.all()
+    projects = projects.select_related('created_by').prefetch_related('members', 'teams')
+    projects = projects.order_by('-created_at', 'name')
     return render(request, 'projects/project_list.html', {
         'form': form,
         'projects': projects,
@@ -40,7 +51,7 @@ def project_detail(request, project_id):
         Project.objects.select_related('created_by').prefetch_related('members'),
         pk=project_id,
     )
-    context = _project_detail_context(project, request.user)
+    context = _project_detail_context(project, request.user, pages=request.GET)
     if not context['is_creator'] and not context['is_member'] and context['own_team'] is None:
         raise PermissionDenied
 
@@ -51,20 +62,24 @@ def project_detail(request, project_id):
     )
 
 
-def _project_detail_context(project, user, *, project_form=None, members_form=None):
+def _project_detail_context(project, user, *, project_form=None, members_form=None, pages=None):
+    pages = pages or {}
     is_creator = project.created_by == user
     if is_creator:
         project_form = ProjectForm(instance=project) if project_form is None else project_form
         members_form = ProjectMembersForm(project=project) if members_form is None else members_form
 
     own_team = None
-    project_teams = ()
+    statuses = ()
     unassigned_members = ()
     if is_creator:
-        project_teams = project.teams.prefetch_related('members').all()
-        unassigned_members = project.members.exclude(
+        # In the order the teams were made, so Team 2 comes before Team 10.
+        checked = team_statuses(project.teams.order_by('pk'))
+        statuses = Paginator(checked, TEAMS_PER_PAGE).get_page(pages.get('page'))
+        without_team = project.members.exclude(
             pk__in=project.teams.values('members__pk'),
-        )
+        ).order_by('first_name', 'last_name', 'id')
+        unassigned_members = Paginator(without_team, 10).get_page(pages.get('unassigned'))
     else:
         own_team = ProjectTeam.objects.filter(
             project=project,
@@ -79,7 +94,9 @@ def _project_detail_context(project, user, *, project_form=None, members_form=No
         'project_form': project_form,
         'members_form': members_form,
         'has_teams': project.teams.exists(),
-        'project_teams': project_teams,
+        'member_count': project.members.count(),
+        'team_count': project.teams.count(),
+        'statuses': statuses,
         'own_team': own_team,
         'unassigned_members': unassigned_members,
     }
@@ -129,32 +146,34 @@ def project_update_members(request, project_id):
 @login_required
 @require_POST
 def project_assign_teams(request, project_id):
-    """Assign or regenerate the teams for a project using the current allocator."""
+    """Assign or regenerate a project's teams, and report how well they follow the policies."""
     project = _project_for_creator(request, project_id)
     existing_teams = project.teams.exists()
-    members = project.members.all()
+    members = list(project.members.all())
 
-    try:
-        allocation = allocate_students(members)
-    except AllocationError as error:
-        messages.error(request, f'Teams were not assigned: {error}')
+    run = run_allocation(members, AllocationSettings())
+    if not run.succeeded:
+        messages.error(request, f'Teams were not assigned: {run.error}')
         return redirect('project_detail', project_id=project.pk)
 
+    # The allocation holds student dicts, so look each one up by email to get the User back.
+    users_by_email = {member.email: member for member in members}
     with transaction.atomic():
         project.teams.all().delete()
-        for number, members in enumerate(allocation.teams, start=1):
-            team = ProjectTeam.objects.create(project=project, name=f'Team {number}')
-            team.members.add(*members)
+        for team_name, students in run.allocation.items():
+            team = ProjectTeam.objects.create(project=project, name=team_name)
+            team.members.add(*(users_by_email[student['email']] for student in students))
 
     action = 'regenerated' if existing_teams else 'assigned'
     messages.success(request, f'Teams have been {action} for this project.')
-    if allocation.warnings:
-        warning_details = ' '.join(allocation.warnings)
-        messages.warning(
-            request,
-            f'The allocation has {len(allocation.warnings)} warning(s): {warning_details}',
-        )
-    if allocation.search_limited:
+    if not run.evaluation.is_valid:
+        messages.error(request, 'The allocation breaks a hard condition. Review the teams before using them.')
+    soft_issues = sum(len(result.violations) for result in run.evaluation.soft_results)
+    if soft_issues:
+        messages.warning(request, f'{soft_issues} soft rule issue(s) could not be fully met.')
+    if run.warnings:
+        messages.warning(request, f'The allocation has {len(run.warnings)} warning(s): {" ".join(run.warnings)}')
+    if run.search_limited:
         messages.warning(request, 'The allocator reached its search limit.')
     return redirect('project_detail', project_id=project.pk)
 
@@ -169,7 +188,7 @@ def project_remove_member(request, project_id, user_id):
     for team in project.teams.filter(members=member):
         team.members.remove(member)
     messages.success(request, f'{member.username} has been removed from the project.')
-    return redirect('project_detail', project_id=project.pk)
+    return redirect(page_to_return_to(request, reverse('project_detail', args=[project.pk])))
 
 
 @login_required

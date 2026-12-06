@@ -5,6 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from allocations.tests.helpers import create_superuser, create_user
+from allocations.tests.team_helpers import create_project
 
 TEMPLATES_FOLDER = Path(settings.BASE_DIR) / 'allocations' / 'templates'
 
@@ -126,6 +127,21 @@ class BaseTemplateTestCase(TestCase):
         response = self.client.get(reverse('dashboard'))
         self.assertContains(response, f'<form method="post" action="{reverse("log_out")}">')
         self.assertContains(response, 'csrfmiddlewaretoken')
+
+    def test_menu_highlights_only_the_section_of_the_page(self):
+        self.client.force_login(self.superuser)
+        project = create_project(self.superuser)
+        pages = [
+            (reverse('allocations'), 'dashboard'),
+            (reverse('project_detail', args=[project.id]), 'project_list'),
+            (reverse('project_add_users', args=[project.id]), 'project_list'),
+            (reverse('user_detail', args=[self.user.id]), 'user_list'),
+        ]
+        for url, section in pages:
+            with self.subTest(url=url):
+                navbar = self.navbar_of(url)
+                self.assertEqual(navbar.count('bg-light text-dark'), 1)
+                self.assertRegex(navbar, rf'bg-light text-dark border-light"\s+href="{reverse(section)}"')
 
     # Messages
 

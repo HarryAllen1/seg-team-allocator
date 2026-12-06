@@ -19,6 +19,16 @@ urlpatterns = [
         name='project_update_members',
     ),
     path(
+        'projects/<int:project_id>/members/add/',
+        views.project_add_users,
+        name='project_add_users',
+    ),
+    path(
+        'projects/<int:project_id>/members/remove_all/',
+        views.project_remove_all_members,
+        name='project_remove_all_members',
+    ),
+    path(
         'projects/<int:project_id>/teams/assign/',
         views.project_assign_teams,
         name='project_assign_teams',

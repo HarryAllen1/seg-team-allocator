@@ -1,8 +1,12 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from allocations.tests.helpers import create_superuser, create_user
-from allocations.tests.team_helpers import create_team, create_team_with_lone_woman
+from allocations.tests.helpers import create_staff, create_superuser, create_user
+from allocations.tests.team_helpers import (
+    create_project,
+    create_project_team,
+    make_one_woman,
+)
 from allocations.tests.views.superuser_view_tests import SuperuserOnlyViewTests
 
 
@@ -27,49 +31,98 @@ class AllocationsPageTestCase(TestCase):
 
     def setUp(self):
         self.url = reverse('allocations')
-        self.client.force_login(create_superuser())
+        self.superuser = create_superuser()
+        self.client.force_login(self.superuser)
+        self.project = create_project(self.superuser)
 
-    def test_message_when_there_are_no_teams(self):
+    def create_team(self, name, size):
+        return create_project_team(self.project, name, size)
+
+    def create_team_with_lone_woman(self, name):
+        return make_one_woman(self.create_team(name, 4))
+
+    def test_message_when_there_are_no_projects(self):
+        self.project.delete()
         self.assertContains(self.client.get(self.url), 'There are no teams yet.')
 
-    def test_team_that_follows_the_rules_is_green(self):
-        create_team('alpha', 4)
+    def test_message_when_the_project_has_no_teams(self):
         response = self.client.get(self.url)
-        self.assertContains(response, 'bg-success-subtle', count=1)
+        self.assertContains(response, 'This project has no teams yet.')
+        self.assertContains(response, reverse('project_detail', args=[self.project.id]))
+
+    def test_only_the_chosen_projects_teams_are_shown(self):
+        other = create_project(self.superuser, 'Web app')
+        self.create_team('alpha', 4)
+        create_project_team(other, 'beta', 4)
+        response = self.client.get(self.url, {'project': other.id})
+        self.assertEqual([status.team.name for status in response.context['statuses']], ['beta'])
+
+    def test_team_2_comes_before_team_10(self):
+        for name in ['Team 2', 'Team 10']:
+            self.create_team(name, 4)
+        statuses = self.client.get(self.url).context['statuses']
+        self.assertEqual([status.team.name for status in statuses], ['Team 2', 'Team 10'])
+
+    def test_there_is_no_new_project_button(self):
+        self.assertNotContains(self.client.get(self.url), 'New project')
+        self.assertContains(self.client.get(reverse('dashboard')), 'New project')
+
+    def test_each_member_has_a_change_team_button(self):
+        member = self.create_team('alpha', 4).members.first()
+        url = f'{reverse("user_move", args=[member.id])}?project={self.project.id}&next=/allocations/'
+        self.assertContains(self.client.get(self.url), f'href="{url}">Change team</a>')
+
+    def test_only_the_creator_can_remove_members_from_here(self):
+        member = self.create_team('alpha', 4).members.first()
+        url = reverse('project_remove_member', args=[self.project.id, member.id])
+        self.assertContains(self.client.get(self.url), url)
+        self.client.force_login(create_staff())
+        self.assertNotContains(self.client.get(self.url), url)
+
+    def test_nine_teams_to_a_page(self):
+        for number in range(1, 11):
+            self.create_team(f'Team {number}', 4)
+        statuses = self.client.get(self.url, {'page': 2}).context['statuses']
+        self.assertEqual([status.team.name for status in statuses], ['Team 10'])
+
+    def test_team_that_follows_the_rules_is_green(self):
+        self.create_team('alpha', 4)
+        response = self.client.get(self.url)
+        self.assertContains(response, 'card bg-success ', count=1)
         self.assertContains(response, 'Follows all rules')
-        self.assertNotContains(response, 'bg-danger-subtle')
+        self.assertNotContains(response, 'card bg-danger ')
 
     def test_team_that_is_too_big_is_red_and_says_why(self):
-        create_team('alpha', 6)
+        self.create_team('alpha', 6)
         response = self.client.get(self.url)
-        self.assertContains(response, 'bg-danger-subtle', count=1)
+        self.assertContains(response, 'card bg-danger ', count=1)
         self.assertContains(response, 'Breaks a hard rule')
         self.assertContains(response, 'alpha has 6 students; Teams must have no more than 5')
 
     def test_team_that_is_too_small_is_red(self):
-        create_team('alpha', 3)
-        self.assertContains(self.client.get(self.url), 'bg-danger-subtle', count=1)
+        self.create_team('alpha', 3)
+        self.assertContains(self.client.get(self.url), 'card bg-danger ', count=1)
 
     def test_team_that_only_misses_a_soft_rule_is_amber(self):
-        create_team_with_lone_woman('alpha')
-        create_team_with_lone_woman('beta')
+        self.create_team_with_lone_woman('alpha')
+        self.create_team_with_lone_woman('beta')
         response = self.client.get(self.url)
-        self.assertContains(response, 'bg-warning-subtle', count=2)
+        self.assertContains(response, 'card bg-warning ', count=2)
         self.assertContains(response, 'Soft rule not met')
-        self.assertNotContains(response, 'bg-danger-subtle')
+        self.assertNotContains(response, 'card bg-danger ')
 
     def test_each_team_has_its_own_colour(self):
-        create_team('alpha', 4)
-        create_team('beta', 6)
+        self.create_team('alpha', 4)
+        self.create_team('beta', 6)
         response = self.client.get(self.url)
-        self.assertContains(response, 'bg-success-subtle', count=1)
-        self.assertContains(response, 'bg-danger-subtle', count=1)
+        self.assertContains(response, 'card bg-success ', count=1)
+        self.assertContains(response, 'card bg-danger ', count=1)
 
     def test_members_are_links_to_their_user_page(self):
-        team = create_team('alpha', 4)
+        team = self.create_team('alpha', 4)
         member = team.members.first()
         response = self.client.get(self.url)
-        self.assertContains(response, f'<a href="{reverse("user_detail", kwargs={"user_id": member.id})}">')
+        self.assertContains(response, f'<a class="link-body-emphasis" href="{reverse("user_detail", kwargs={"user_id": member.id})}?next=/allocations/">')
         self.assertContains(response, member.get_full_name())
 
 
