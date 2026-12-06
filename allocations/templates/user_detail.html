@@ -73,7 +73,6 @@
         {% for project, status in memberships %}
           <tr>
             <td>
-              {# Only the creator may open a project's page. #}
               {% if project.created_by == user %}
                 <a href="{% url 'project_detail' project.id %}">{{ project.name }}</a>
               {% else %}

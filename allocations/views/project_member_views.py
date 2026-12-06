@@ -32,7 +32,6 @@ def project_add_users(request, project_id):
     url = reverse('project_add_users', args=[project.pk])
     key = f'ticked_for_project_{project.pk}'
 
-    # The accounts that are not in the project yet.
     others = User.objects.exclude(pk__in=project.members.values('pk')).order_by(
         Lower('first_name'), Lower('last_name'), 'id'
     )
@@ -75,7 +74,6 @@ def project_add_users(request, project_id):
         'query': query,
         'ticked': ticked,
         'student_count': students.count(),
-        # Listed for information only, without tick boxes.
         'staff_accounts': others.exclude(is_staff=False, is_superuser=False),
     })
 

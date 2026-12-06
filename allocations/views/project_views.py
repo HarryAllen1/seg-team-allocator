@@ -36,7 +36,6 @@ def project_list(request):
         form = None if user.is_student else ProjectForm()
 
     projects = user.member_projects.all() if user.is_student else Project.objects.all()
-    # Members and teams are fetched too, so the page can count them.
     projects = projects.select_related('created_by').prefetch_related('members', 'teams')
     projects = projects.order_by('-created_at', 'name')
     return render(request, 'projects/project_list.html', {

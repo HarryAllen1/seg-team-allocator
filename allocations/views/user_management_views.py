@@ -125,13 +125,11 @@ def user_list(request):
     if query:
         users = search_users(users, query)
 
-    # Optionally only the members of one project.
     chosen = request.GET.get('project', '')
     project = Project.objects.filter(pk=chosen).first() if chosen.isdigit() else None
     if project:
         users = users.filter(member_projects=project)
 
-    # Optionally only students without a team, in that project or else in any project.
     show = request.GET.get('team', '')
     if show == 'none':
         users = users.filter(is_staff=False, is_superuser=False)
@@ -166,7 +164,6 @@ def user_detail(request, user_id):
     shown_user = get_object_or_404(User, id=user_id)
     memberships = []
     for project in shown_user.member_projects.select_related('created_by'):
-        # The same rule check as the team cards, to colour this user's team.
         statuses = team_statuses(project.teams.order_by('pk'))
         own = [status for status in statuses if shown_user in status.team.members.all()]
         memberships.append((project, own[0] if own else None))
@@ -247,7 +244,6 @@ def user_move(request, user_id):
         'back_url': back_url,
     }
     if request.method == 'POST':
-        # Only a team of this project can be chosen.
         target = get_object_or_404(teams, id=request.POST.get('team'))
         try:
             if adding:
@@ -309,7 +305,6 @@ def user_auto_assign(request, user_id):
             return redirect(back_url)
         messages.warning(request, 'The teams have changed. Check the new suggestion.')
 
-    # Each student who would move, with the team they are in now.
     moving = [(member, member.project_teams.filter(project=project).first()) for member in movers]
     context = {'shown_user': shown_user, 'project': project, 'team': team, 'moving': moving, 'plan': plan, 'back_url': back_url}
     return render(request, 'user_auto_assign.html', context)

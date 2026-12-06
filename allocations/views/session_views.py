@@ -61,7 +61,6 @@ def dashboard(request):
     """Show staff the statistics of one project, and a student their team in each of theirs."""
     user = request.user
     if user.is_student:
-        # One card for each project: the project and the student's team in it, if they have one.
         cards = []
         for project in user.member_projects.all():
             cards.append((project, user.project_teams.filter(project=project).first()))

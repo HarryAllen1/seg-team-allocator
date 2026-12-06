@@ -25,7 +25,6 @@
                     {% include 'projects/_remove_member_confirmation.html' %}
                   {% endif %}
                   {% if not user.is_student %}
-                    {# "next" brings you back to this page after the move. #}
                     <a class="btn btn-sm btn-primary px-1 text-nowrap" href="{% url 'user_move' member.id %}?project={{ project.id }}&next={{ request.get_full_path|urlencode }}">Change team</a>
                   {% endif %}
                 </div>

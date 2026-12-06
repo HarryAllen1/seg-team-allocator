@@ -13,7 +13,6 @@ POLICIES = AllocationSettings().to_policies()
 
 STUDENT_FIELDS = ('first_name', 'last_name', 'email', 'gender', 'ethnicity', 'c_score')
 
-# Team cards shown on one page.
 TEAMS_PER_PAGE = 9
 
 # The label of a team's card, for each state.

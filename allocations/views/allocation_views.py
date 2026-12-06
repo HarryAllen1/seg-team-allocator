@@ -18,7 +18,6 @@ def allocations(request):
     page = Paginator(team_statuses(teams), TEAMS_PER_PAGE).get_page(request.GET.get('page'))
     return render(request, 'allocations.html', {
         'project': project,
-        # The team cards show a Remove button to the project's creator.
         'is_creator': project is not None and project.created_by == request.user,
         'projects': Project.objects.all(),
         'statuses': page,

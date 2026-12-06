@@ -59,7 +59,6 @@ def save_placement(student, project, team, movers):
         if team is None:
             team = ProjectTeam.objects.create(project=project, name=next_team_name(project))
             for member in movers:
-                # Leave the old team in this project only. Other projects are not touched.
                 for old_team in member.project_teams.filter(project=project):
                     old_team.members.remove(member)
                 team.members.add(member)
