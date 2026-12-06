@@ -13,6 +13,7 @@ from allocations.tests.helpers import (
     log_in_url_for,
 )
 
+
 class ProjectListViewTestCase(TestCase):
     def setUp(self):
         self.url = reverse('project_list')
