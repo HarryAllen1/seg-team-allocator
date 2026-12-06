@@ -35,7 +35,7 @@ class AllocationSettingsTest(TestCase):
     def test_disabling_gender_removes_it_from_options_and_policies(self):
         settings = AllocationSettings(use_gender=False)
 
-        self.assertFalse(settings.to_options().use_gender)
+        self.assertEqual(settings.to_options().gender_mode, "ignore")
         self.assertFalse(any(isinstance(p, GenderPolicy) for p in settings.to_policies()))
 
     def test_gender_policy_is_soft_with_high_priority_by_default(self):
@@ -46,3 +46,10 @@ class AllocationSettingsTest(TestCase):
 
     def test_default_settings_include_three_policies(self):
         self.assertEqual(len(AllocationSettings().to_policies()), 3)
+
+    def test_switches_map_to_soft_and_ignored_modes(self):
+        for name in ("gender", "workload", "ethnicity", "c_score"):
+            for enabled, mode in ((True, "soft"), (False, "ignore")):
+                with self.subTest(constraint=name, enabled=enabled):
+                    settings = AllocationSettings(**{f"use_{name}": enabled})
+                    self.assertEqual(getattr(settings.to_options(), f"{name}_mode"), mode)

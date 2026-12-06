@@ -1,10 +1,17 @@
+import csv
+from io import StringIO
+
 from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import Project, ProjectTeam
 from allocations.services.team_names import team_names
-from allocations.tests.helpers import create_staff, create_user, log_in_url_for
-
+from allocations.tests.helpers import (
+    STUDENT_NAMES,
+    create_staff,
+    create_user,
+    log_in_url_for,
+)
 
 class ProjectListViewTestCase(TestCase):
     def setUp(self):
@@ -272,21 +279,50 @@ class ProjectDetailViewTestCase(TestCase):
         self.assertTrue(self.project.teams.filter(members=students[4]).exists())
 
     def test_failed_team_regeneration_preserves_existing_teams(self):
-        students = [create_user(f'student{index}') for index in range(4)]
+        students = [create_user(first.lower(), first, last) for first, last in STUDENT_NAMES[:4]]
         self.project.members.add(*students)
         self.client.force_login(self.creator)
         assign_url = reverse('project_assign_teams', args=[self.project.id])
-        self.client.post(assign_url)
-        self.project.members.remove(students[-1])
+        self.assertRedirects(self.client.post(assign_url), self.url)
+        original_team = self.project.teams.get()
+        original_roster = list(original_team.members.all())
+        self.assertCountEqual(original_roster, students)
+        original_rows = self._download_project_allocation_rows()
+        self.assertCountEqual(original_rows, [
+            [student.first_name, student.last_name, student.email, original_team.name]
+            for student in original_roster
+        ])
+
+        new_members = [create_user(first.lower(), first, last) for first, last in STUDENT_NAMES[4:6]]
+        response = self.client.post(
+            reverse('project_update_members', args=[self.project.id]),
+            {'members': [member.pk for member in new_members]},
+        )
+        self.assertRedirects(response, self.url)
 
         response = self.client.post(assign_url, follow=True)
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            sum(team.members.count() for team in self.project.teams.all()),
-            4,
+        self.assertRedirects(response, self.url)
+        self.assertContains(
+            response,
+            'Teams were not assigned: The commitment Yes group has 6 students '
+            'and cannot form teams of 4 to 5.',
         )
-        self.assertContains(response, 'Teams were not assigned')
+        team = self.project.teams.get()
+        self.assertEqual(team, original_team)
+        self.assertEqual(team.name, original_team.name)
+        self.assertCountEqual(team.members.all(), original_roster)
+        self.assertCountEqual(self.project.members.all(), students + new_members)
+        self.assertCountEqual(response.context['unassigned_members'], new_members)
+        self.assertCountEqual(self._download_project_allocation_rows(), original_rows)
+
+    def _download_project_allocation_rows(self):
+        export = self.client.get(reverse('export_project_allocation', args=[self.project.id]))
+        self.assertEqual(export.status_code, 200)
+        self.assertEqual(export['Content-Type'], 'text/csv')
+        rows = csv.reader(StringIO(export.content.decode()))
+        self.assertEqual(next(rows), ['first_name', 'last_name', 'email', 'team'])
+        return list(rows)
 
     def test_non_creator_cannot_assign_or_regenerate_teams(self):
         self.project.members.add(self.member)
