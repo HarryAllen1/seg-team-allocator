@@ -3,6 +3,7 @@ from django.test import TestCase
 from allocations.models import User
 from allocations.services.allocation_runner import run_allocation
 from allocations.services.allocation_settings import AllocationSettings
+from allocations.tests.helpers import STUDENT_NAMES
 
 
 def make_students(count):
@@ -73,3 +74,64 @@ class RunAllocationTest(TestCase):
         run = run_allocation(students, AllocationSettings(commitment_mode="ignore", use_workload=False))
 
         self.assertTrue(run.succeeded)
+
+
+class RunAllocationCommitmentTest(TestCase):
+
+    def run_with_commitment(self, mode, uncommitted=(1, 3, 5)):
+        students = [
+            User.objects.create_user(
+                username=first.lower(),
+                email=f"{first.lower()}@example.org",
+                first_name=first,
+                last_name=last,
+                committed=index not in uncommitted,
+            )
+            for index, (first, last) in enumerate(STUDENT_NAMES)
+        ]
+        settings = AllocationSettings(
+            commitment_mode=mode, use_gender=False, use_ethnicity=False, use_workload=False,
+        )
+        commitments = {student.email: student.committed for student in students}
+        return run_allocation(students, settings), commitments
+
+    def assert_valid_teams(self, run, commitments):
+        self.assertTrue(run.succeeded, run.error)
+        self.assertTrue(run.evaluation.is_valid)
+        teams = run.allocation.values()
+        self.assertEqual([len(team) for team in teams], [4, 4])
+        emails = [student["email"] for team in teams for student in team]
+        self.assertCountEqual(emails, commitments.keys())
+
+    def test_hard_commitment_reports_the_group_that_is_too_small(self):
+        run, _ = self.run_with_commitment("hard")
+
+        self.assertFalse(run.succeeded)
+        self.assertIn("commitment No group has 3 students and cannot form teams of 4 to 5", run.error)
+        self.assertIsNone(run.allocation)
+        self.assertIsNone(run.evaluation)
+
+    def test_soft_commitment_warns_for_each_mixed_team(self):
+        run, commitments = self.run_with_commitment("soft")
+
+        self.assert_valid_teams(run, commitments)
+        expected_warnings = []
+        for name, team in run.allocation.items():
+            answers = {commitments[student["email"]] for student in team}
+            if len(answers) > 1:
+                expected_warnings.append(f"{name}: commitment answers are different.")
+        self.assertTrue(expected_warnings)
+        self.assertCountEqual(run.warnings, expected_warnings)
+
+    def test_ignored_commitment_allocates_every_student_without_warnings(self):
+        run, commitments = self.run_with_commitment("ignore")
+
+        self.assert_valid_teams(run, commitments)
+        self.assertEqual(run.warnings, [])
+
+    def test_feasible_hard_commitment_keeps_each_answer_together(self):
+        run, commitments = self.run_with_commitment("hard", uncommitted=(1, 3, 5, 7))
+
+        self.assert_valid_teams(run, commitments)
+        for team in run.allocation.values():
+            self.assertEqual(len({commitments[student["email"]] for student in team}), 1)

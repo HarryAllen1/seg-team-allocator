@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from allocations.tests.helpers import PASSWORD, create_superuser, create_user
-from allocations.tests.team_helpers import create_project
+from allocations.tests.team_helpers import create_project, create_project_team
 
 
 class ReturnToTestCase(TestCase):
@@ -34,7 +34,7 @@ class ReturnToTestCase(TestCase):
         self.assertContains(response, 'href="/allocations/" class="btn')
 
     def test_cancel_on_auto_assign_goes_back_there(self):
-        self.project.teams.create(name='Team 1').members.add(create_user('bob'))
+        create_project_team(self.project, 'Team 1', 4)
         url = reverse('user_auto_assign', args=[self.student.id])
         response = self.client.get(url, {'project': self.project.id, 'next': '/allocations/'})
         self.assertContains(response, 'href="/allocations/">Cancel</a>')
