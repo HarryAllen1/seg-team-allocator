@@ -41,6 +41,8 @@ its name, manage its members, assign or regenerate teams, or delete it. Team
 assignments are stored per project and use the existing allocation algorithm. Only 
 the creator and project members can view project details; members see only their own 
 team's roster, while the creator can see every team. User and cohort data remain global.
+Generated teams use unique adjective-animal combinations from the root-level
+`adjectives.txt` and `animals.txt` word lists, prioritizing matching first letters.
 
 To try the student view, log in as any of the sample users created by `seed`
 (for example `alice.ahmed`) with the password `Allocation123`.

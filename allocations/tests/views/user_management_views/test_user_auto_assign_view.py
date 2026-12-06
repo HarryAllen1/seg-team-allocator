@@ -2,6 +2,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import ProjectTeam
+from allocations.services.team_names import team_names
 from allocations.tests.helpers import create_superuser, create_user, messages_in
 from allocations.tests.team_helpers import create_team, default_project
 from allocations.tests.views.superuser_view_tests import SuperuserOnlyViewTests
@@ -65,7 +66,7 @@ class UserAutoAssignViewTestCase(SuperuserOnlyViewTests, TestCase):
 
         self.confirm()
 
-        self.assertEqual(self.user.project_teams.get().name, 'Team 1')
+        self.assertEqual(self.user.project_teams.get().name, team_names(1)[0])
         self.assertEqual(self.user.project_teams.get().members.count(), 4)
 
     def test_student_who_cannot_be_placed_gets_a_reason(self):

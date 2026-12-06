@@ -5,6 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import Project, ProjectTeam
+from allocations.services.team_names import team_names
 from allocations.tests.helpers import create_user
 
 
@@ -36,6 +37,10 @@ class ProjectWorkflowIntegrationTestCase(TestCase):
         self.assertRedirects(response, detail_url)
         teams = list(project.teams.prefetch_related('members'))
         self.assertEqual(len(teams), 2)
+        self.assertEqual(
+            {team.name for team in teams},
+            set(team_names(2)),
+        )
         self.assertTrue(all(team.members.count() == 4 for team in teams))
         allocated_students = [
             student

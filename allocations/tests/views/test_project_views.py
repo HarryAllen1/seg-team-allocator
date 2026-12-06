@@ -2,6 +2,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import Project, ProjectTeam
+from allocations.services.team_names import team_names
 from allocations.tests.helpers import create_staff, create_user, log_in_url_for
 
 
@@ -249,7 +250,7 @@ class ProjectDetailViewTestCase(TestCase):
 
         self.assertRedirects(response, self.url)
         teams = list(self.project.teams.prefetch_related('members'))
-        self.assertEqual([team.name for team in teams], ['Team 1'])
+        self.assertEqual([team.name for team in teams], team_names(1))
         self.assertCountEqual(list(teams[0].members.all()), students)
         self.assertNotIn(outsider, teams[0].members.all())
 

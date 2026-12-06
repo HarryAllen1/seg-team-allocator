@@ -26,10 +26,10 @@ def run_allocation(students, settings):
 
     try:
         result = allocate_students(students, settings.to_options())
+        allocation = teams_to_allocation(result.teams)
     except AllocationError as error:
         return AllocationRun(error=str(error))
 
-    allocation = teams_to_allocation(result.teams)
     policies = settings.to_policies()
     evaluation = evaluate_policies(policies=policies, allocation=allocation)
     return AllocationRun(

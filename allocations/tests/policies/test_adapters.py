@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 
 from allocations.policies.adapters import student_to_dict, teams_to_allocation
+from allocations.services.team_names import team_names
 
 
 def fake_student(email, gender=0, c_score=None):
@@ -20,7 +21,8 @@ class AdaptersTest(TestCase):
     def test_teams_are_named_in_order(self):
         teams = [(fake_student("a@x"),), (fake_student("b@x"),)]
         allocation = teams_to_allocation(teams)
-        self.assertEqual(list(allocation), ["Team 1", "Team 2"])
+        self.assertEqual(list(allocation), team_names(2))
+        self.assertTrue(all(" " in name for name in allocation))
 
     def test_every_student_appears_exactly_once(self):
         teams = [(fake_student("a@x"), fake_student("b@x")), (fake_student("c@x"),)]
