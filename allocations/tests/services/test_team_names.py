@@ -2,7 +2,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from allocations.services.allocation import AllocationError
-from allocations.services.team_names import _read_words, team_names
+from allocations.services.team_names import _initial_sound, _read_words, team_names
 
 
 class TeamNamesTest(TestCase):
@@ -22,10 +22,10 @@ class TeamNamesTest(TestCase):
         adjective_counts = {}
         animal_counts = {}
         for adjective in adjectives:
-            initial = adjective[0].casefold()
+            initial = _initial_sound(adjective)
             adjective_counts[initial] = adjective_counts.get(initial, 0) + 1
         for animal in animals:
-            initial = animal[0].casefold()
+            initial = _initial_sound(animal)
             animal_counts[initial] = animal_counts.get(initial, 0) + 1
         matching_count = sum(
             min(adjective_counts.get(initial, 0), animal_counts.get(initial, 0))
@@ -34,11 +34,20 @@ class TeamNamesTest(TestCase):
         names = team_names(matching_count + 1)
 
         self.assertTrue(all(
-            adjective[0].casefold() == animal[0].casefold()
+            _initial_sound(adjective) == _initial_sound(animal)
             for adjective, animal in map(str.split, names[:matching_count])
         ))
-        self.assertNotEqual(names[matching_count].split()[0][0].casefold(),
-                            names[matching_count].split()[1][0].casefold())
+        first_adjective, first_animal = names[matching_count].split()
+        self.assertNotEqual(_initial_sound(first_adjective), _initial_sound(first_animal))
+
+    def test_ph_is_matched_with_f_sound(self):
+        self.assertEqual(_initial_sound("philanthropic"), _initial_sound("fearless"))
+
+    def test_initial_spellings_with_the_same_sound_match(self):
+        self.assertEqual(_initial_sound("calm"), _initial_sound("keen"))
+        self.assertEqual(_initial_sound("celestial"), _initial_sound("sapphire"))
+        self.assertEqual(_initial_sound("knightly"), _initial_sound("noble"))
+        self.assertEqual(_initial_sound("xenial"), _initial_sound("zesty"))
 
     def test_names_remain_unique_after_words_are_reused(self):
         adjectives = _read_words("adjectives.txt")

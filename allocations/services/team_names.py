@@ -4,6 +4,37 @@ from pathlib import Path
 from allocations.services.allocation import AllocationError
 
 _WORD_LIST_DIRECTORY = Path(__file__).resolve().parents[2]
+_INITIAL_DIGRAPHS = {
+    "ch": "ch",
+    "gn": "n",
+    "kn": "n",
+    "ph": "f",
+    "pn": "n",
+    "ps": "s",
+    "pt": "t",
+    "qu": "kw",
+    "sh": "sh",
+    "th": "th",
+    "wh": "w",
+    "wr": "r",
+}
+
+
+def _initial_sound(word):
+    """Return a practical English sound key for a word's initial letter(s)."""
+    word = word.casefold()
+    for spelling, sound in _INITIAL_DIGRAPHS.items():
+        if word.startswith(spelling):
+            return sound
+    if word.startswith("c"):
+        return "s" if len(word) > 1 and word[1] in "eiy" else "k"
+    if word.startswith("g"):
+        return "j" if len(word) > 1 and word[1] in "eiy" else "g"
+    if word.startswith("k"):
+        return "k"
+    if word.startswith("x"):
+        return "z"
+    return word[0]
 
 
 def _read_words(filename):
@@ -21,10 +52,10 @@ def _name_pairs(adjectives, animals):
     used_animals = set()
     animals_by_initial = {}
     for animal in animals:
-        animals_by_initial.setdefault(animal[0].casefold(), []).append(animal)
+        animals_by_initial.setdefault(_initial_sound(animal), []).append(animal)
 
     for adjective in adjectives:
-        initial = adjective[0].casefold()
+        initial = _initial_sound(adjective)
         matching_animals = animals_by_initial.get(initial, [])
         if not matching_animals:
             continue
@@ -53,7 +84,7 @@ def _name_pairs(adjectives, animals):
     if len(remaining_animals) > paired_count:
         for animal in remaining_animals[paired_count:]:
             adjective = next(
-                (word for word in adjectives if word[0].casefold() == animal[0].casefold()),
+                (word for word in adjectives if _initial_sound(word) == _initial_sound(animal)),
                 adjectives[0],
             )
             pair = adjective, animal
@@ -62,7 +93,7 @@ def _name_pairs(adjectives, animals):
     elif len(remaining_adjectives) > paired_count:
         for adjective in remaining_adjectives[paired_count:]:
             animal = next(
-                (word for word in animals if word[0].casefold() == adjective[0].casefold()),
+                (word for word in animals if _initial_sound(word) == _initial_sound(adjective)),
                 animals[0],
             )
             pair = adjective, animal
@@ -70,7 +101,7 @@ def _name_pairs(adjectives, animals):
             yield pair
 
     for adjective in adjectives:
-        for animal in animals_by_initial.get(adjective[0].casefold(), []):
+        for animal in animals_by_initial.get(_initial_sound(adjective), []):
             pair = adjective, animal
             if pair not in used:
                 used.add(pair)
