@@ -1,12 +1,14 @@
 import csv
 from io import StringIO
+from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import Project, User
-from allocations.tests.helpers import STUDENT_NAMES, create_superuser, create_user
+from allocations.services.allocation_settings import AllocationSettings
+from allocations.tests.helpers import STUDENT_NAMES, create_staff, create_superuser
 
 REGISTRATIONS = [(first, last, f'{first.lower()}@example.org') for first, last in STUDENT_NAMES]
 
@@ -32,7 +34,7 @@ class CohortAllocationTests(TestCase):
         }, follow=True)
 
     def create_project_with_members(self, students):
-        owner = create_user('owner')
+        owner = create_staff()
         self.client.force_login(owner)
         response = self.client.post(reverse('project_list'), {'name': 'Group project'})
         project = Project.objects.get(name='Group project', created_by=owner)
@@ -44,6 +46,11 @@ class CohortAllocationTests(TestCase):
         })
         self.assertRedirects(response, detail_url)
         return project
+
+    def assign_using_marks(self, project, *, follow=False):
+        settings = AllocationSettings(use_c_score=True)
+        with patch('allocations.views.project_views.AllocationSettings', return_value=settings):
+            return self.client.post(reverse('project_assign_teams', args=[project.pk]), follow=follow)
 
     def test_uploaded_marks_are_used_to_assign_and_export_project_teams(self):
         scores = (30, 80, 30, 80, 30, 80, 30, 80)
@@ -60,7 +67,7 @@ class CohortAllocationTests(TestCase):
         project = self.create_project_with_members(students)
         self.assertCountEqual(project.members.values_list('email', flat=True), expected_scores)
 
-        response = self.client.post(reverse('project_assign_teams', args=[project.pk]))
+        response = self.assign_using_marks(project)
         self.assertRedirects(response, reverse('project_detail', args=[project.pk]))
         teams = list(project.teams.prefetch_related('members'))
         self.assertEqual(len(teams), 2)
@@ -110,8 +117,7 @@ class CohortAllocationTests(TestCase):
         }
         self.assertEqual(dict(students.values_list('email', 'c_score')), expected_scores)
         project = self.create_project_with_members(students)
-        assign_url = reverse('project_assign_teams', args=[project.pk])
-        response = self.client.post(assign_url, follow=True)
+        response = self.assign_using_marks(project, follow=True)
         self.assertContains(response, 'Teams have been assigned for this project.')
         self.assertNotContains(response, 'C-score spread')
         team = project.teams.get()
@@ -127,7 +133,7 @@ class CohortAllocationTests(TestCase):
         self.assertEqual(dict(project.members.values_list('email', 'c_score')), expected_scores)
 
         self.client.force_login(project.created_by)
-        response = self.client.post(assign_url, follow=True)
+        response = self.assign_using_marks(project, follow=True)
         self.assertContains(response, 'Teams have been regenerated for this project.')
         team = project.teams.get()
         self.assertEqual(dict(team.members.values_list('email', 'pk')), student_ids)

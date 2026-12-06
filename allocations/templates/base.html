@@ -14,22 +14,20 @@
       {% if user.is_authenticated %}
         <ul class="navbar-nav me-auto gap-2">
           <li class="nav-item">
-            <a class="btn rounded-pill border {% if request.resolver_match.url_name == 'dashboard' %}bg-light text-dark border-light{% else %}bg-secondary-subtle text-secondary-emphasis border-secondary-subtle{% endif %}"
+            <a class="btn rounded-pill border {% if request.resolver_match.url_name == 'dashboard' or request.resolver_match.url_name == 'allocations' %}bg-light text-dark border-light{% else %}bg-secondary-subtle text-secondary-emphasis border-secondary-subtle{% endif %}"
                href="{% url 'dashboard' %}">Dashboard</a>
           </li>
           <li class="nav-item">
-            <a class="btn rounded-pill border {% if request.resolver_match.url_name == 'project_list' %}bg-light text-dark border-light{% else %}bg-secondary-subtle text-secondary-emphasis border-secondary-subtle{% endif %}"
+            <a class="btn rounded-pill border {% if 'project' in request.resolver_match.url_name %}bg-light text-dark border-light{% else %}bg-secondary-subtle text-secondary-emphasis border-secondary-subtle{% endif %}"
                href="{% url 'project_list' %}">Projects</a>
           </li>
-          {% if user.is_superuser %}
-          <li class="nav-item">
-            <a class="btn rounded-pill border {% if request.resolver_match.url_name == 'upload_cohort' %}bg-light text-dark border-light{% else %}bg-secondary-subtle text-secondary-emphasis border-secondary-subtle{% endif %}"
-               href="{% url 'upload_cohort' %}">Import cohort</a>
-          </li>
-          {% endif %}
-          {% if user.is_superuser %}
+          {% if not user.is_student %}
             <li class="nav-item">
-              <a class="btn rounded-pill border {% if request.resolver_match.url_name == 'user_list' %}bg-light text-dark border-light{% else %}bg-secondary-subtle text-secondary-emphasis border-secondary-subtle{% endif %}"
+              <a class="btn rounded-pill border {% if request.resolver_match.url_name == 'upload_cohort' %}bg-light text-dark border-light{% else %}bg-secondary-subtle text-secondary-emphasis border-secondary-subtle{% endif %}"
+                 href="{% url 'upload_cohort' %}">Import cohort</a>
+            </li>
+            <li class="nav-item">
+              <a class="btn rounded-pill border {% if 'user_' in request.resolver_match.url_name %}bg-light text-dark border-light{% else %}bg-secondary-subtle text-secondary-emphasis border-secondary-subtle{% endif %}"
                  href="{% url 'user_list' %}">Users</a>
             </li>
           {% endif %}
@@ -37,7 +35,7 @@
 
         <ul class="navbar-nav gap-2">
           <li class="nav-item">
-            <a class="btn rounded-pill border {% if request.resolver_match.url_name == 'profile' %}bg-light text-dark border-light{% else %}bg-secondary-subtle text-secondary-emphasis border-secondary-subtle{% endif %}"
+            <a class="btn rounded-pill border {% if request.resolver_match.url_name == 'profile' or request.resolver_match.url_name == 'password' %}bg-light text-dark border-light{% else %}bg-secondary-subtle text-secondary-emphasis border-secondary-subtle{% endif %}"
                href="{% url 'profile' %}">{{ user.username }}</a>
           </li>
           <li class="nav-item">

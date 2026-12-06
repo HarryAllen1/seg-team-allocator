@@ -33,6 +33,14 @@ def create_superuser():
     return create_user('janedoe', 'Jane', 'Doe', is_superuser=True)
 
 
+def create_staff():
+    """Create a member of staff who is not a superuser."""
+    user = create_user('staff', 'Sam', 'Staff')
+    user.is_staff = True
+    user.save()
+    return user
+
+
 def logged_in_user_id(client):
     """Return the id of the user logged in on a test client, or None."""
     user_id = client.session.get('_auth_user_id')

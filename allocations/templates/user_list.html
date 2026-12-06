@@ -1,9 +1,13 @@
 {% extends 'base.html' %}
 
+{% block title %}Users{% endblock %}
+
 {% block content %}
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h3 mb-0">Users</h1>
-    <a class="btn btn-primary" href="{% url 'user_create' %}">Create user</a>
+    {% if user.is_superuser %}
+      <a class="btn btn-primary" href="{% url 'user_create' %}">Create user</a>
+    {% endif %}
   </div>
 
   <form method="get" action="{% url 'user_list' %}" class="d-flex gap-2 mb-3" role="search">
@@ -14,9 +18,19 @@
         <option value="{{ key }}" {% if key == sort %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
-    <button type="submit" class="btn btn-primary">Search</button>
-    {% if query %}
-      <a class="btn btn-outline-secondary" href="{% url 'user_list' %}">Clear search</a>
+    <select name="project" class="form-select w-auto" aria-label="Filter by project">
+      <option value="">All users</option>
+      {% for option in projects %}
+        <option value="{{ option.id }}" {% if option == project %}selected{% endif %}>{{ option.name }}</option>
+      {% endfor %}
+    </select>
+    <select name="team" class="form-select w-auto" aria-label="Filter by team">
+      <option value="">With or without a team</option>
+      <option value="none" {% if show == 'none' %}selected{% endif %}>Without a team</option>
+    </select>
+    <button type="submit" class="btn btn-primary">Apply</button>
+    {% if query or project or show %}
+      <a class="btn btn-outline-light text-nowrap" href="{% url 'user_list' %}">Clear search</a>
     {% endif %}
   </form>
 
@@ -28,36 +42,32 @@
           <th scope="col">Name</th>
           <th scope="col">Email</th>
           <th scope="col">Superuser</th>
+          <th scope="col" class="w-25">Projects</th>
         </tr>
       </thead>
       <tbody>
         {% for shown_user in page %}
           <tr>
-            <td><a href="{% url 'user_detail' shown_user.id %}">{{ shown_user.username }}</a></td>
+            <td><a href="{% url 'user_detail' shown_user.id %}?next={{ request.get_full_path|urlencode }}">{{ shown_user.username }}</a></td>
             <td>{{ shown_user.get_full_name }}</td>
             <td>{{ shown_user.email }}</td>
             <td>{{ shown_user.is_superuser|yesno:"Yes,No" }}</td>
+            <td>
+              {% for joined in shown_user.member_projects.all %}
+                <span class="badge bg-primary-subtle text-primary-emphasis">{{ joined.name }}</span>
+              {% empty %}
+                <span class="text-body-secondary">None</span>
+              {% endfor %}
+            </td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="4" class="text-body-secondary">No users match your search.</td>
+            <td colspan="5" class="text-body-secondary">No users match your search.</td>
           </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 
-  <nav aria-label="User pages">
-    <ul class="pagination">
-      {% if page.has_previous %}
-        <li class="page-item"><a class="page-link" href="{% querystring page=1 %}">First</a></li>
-        <li class="page-item"><a class="page-link" href="{% querystring page=page.previous_page_number %}">Previous</a></li>
-      {% endif %}
-      <li class="page-item disabled"><span class="page-link">Page {{ page.number }} of {{ page.paginator.num_pages }}</span></li>
-      {% if page.has_next %}
-        <li class="page-item"><a class="page-link" href="{% querystring page=page.next_page_number %}">Next</a></li>
-        <li class="page-item"><a class="page-link" href="{% querystring page=page.paginator.num_pages %}">Last</a></li>
-      {% endif %}
-    </ul>
-  </nav>
+  {% include 'partials/pagination.html' with label='User pages' %}
 {% endblock %}

@@ -54,6 +54,20 @@ class UserCreateViewTestCase(SuperuserOnlyViewTests, TestCase):
         self.assertFalse(new_user.is_superuser)
         self.assertTrue(new_user.check_password('Allocation123'))
 
+    def test_create_with_profile_fields(self):
+        self.data.update(gender='2', ethnicity='4', workload='3', committed='on')
+        self.client.post(self.url, self.data)
+        new_user = User.objects.get(username='alicechen')
+        self.assertEqual(new_user.gender, User.Gender.MAN)
+        self.assertEqual(new_user.ethnicity, User.Ethnicity.WHITE)
+        self.assertEqual(new_user.workload, User.Workload.EXCEED)
+        self.assertTrue(new_user.committed)
+
+    def test_create_with_c_score(self):
+        self.data['c_score'] = '90'
+        self.client.post(self.url, self.data)
+        self.assertEqual(User.objects.get(username='alicechen').c_score, 90)
+
     def test_create_superuser(self):
         self.data['is_superuser'] = 'on'
         self.client.post(self.url, self.data)
