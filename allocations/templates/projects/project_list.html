@@ -1,5 +1,7 @@
 {% extends 'base.html' %}
 
+{% block title %}Projects{% endblock %}
+
 {% block content %}
   <h1 class="h3 mb-3">Projects</h1>
 
@@ -27,6 +29,8 @@
           <th scope="col">Project</th>
           <th scope="col">Created by</th>
           <th scope="col">Created</th>
+          <th scope="col">Members</th>
+          <th scope="col">Teams</th>
         </tr>
       </thead>
       <tbody>
@@ -34,11 +38,21 @@
           <tr>
             <td><a href="{% url 'project_detail' project.id %}">{{ project.name }}</a></td>
             <td>{{ project.created_by.username }}</td>
-            <td>{{ project.created_at }}</td>
+            <td>{{ project.created_at|date:"j M Y" }}</td>
+            <td>
+              <span class="badge bg-primary-subtle text-primary-emphasis">{{ project.members.all|length }} member{{ project.members.all|length|pluralize }}</span>
+            </td>
+            <td>
+              {% if project.teams.all %}
+                <span class="badge bg-primary-subtle text-primary-emphasis">{{ project.teams.all|length }} team{{ project.teams.all|length|pluralize }}</span>
+              {% else %}
+                <span class="badge bg-warning-subtle text-warning-emphasis">No teams yet</span>
+              {% endif %}
+            </td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="3" class="text-body-secondary">No projects yet.{% if form %} Create one above.{% endif %}</td>
+            <td colspan="5" class="text-body-secondary">No projects yet.{% if form %} Create one above.{% endif %}</td>
           </tr>
         {% endfor %}
       </tbody>

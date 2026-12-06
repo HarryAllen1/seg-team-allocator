@@ -1,12 +1,14 @@
 {% extends 'base.html' %}
 
+{% block title %}Log in{% endblock %}
+
 {% block content %}
   <div class="row justify-content-center">
     <div class="col-md-8 col-lg-5">
       <div class="card bg-body-secondary">
         <div class="card-body p-4">
           <h1 class="h3 mb-4 text-center">Log in</h1>
-          <form method="post" action="{% url 'log_in' %}">
+          <form method="post" action="{{ request.get_full_path }}">
             {% csrf_token %}
             {% include 'partials/form.html' %}
             <button type="submit" class="btn btn-primary w-100">Log in</button>

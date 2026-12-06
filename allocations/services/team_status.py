@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from allocations.models import Team
+from allocations.models import ProjectTeam
 from allocations.policies.evaluation import evaluate_policies
 from allocations.services.allocation_settings import AllocationSettings
 from allocations.services.amendments import AmendmentOutcome, violation_keys
@@ -12,6 +12,8 @@ from allocations.services.amendments import AmendmentOutcome, violation_keys
 POLICIES = AllocationSettings().to_policies()
 
 STUDENT_FIELDS = ('first_name', 'last_name', 'email', 'gender', 'ethnicity', 'c_score')
+
+TEAMS_PER_PAGE = 9
 
 # The label of a team's card, for each state.
 LABELS = {
@@ -26,21 +28,21 @@ def student_dict(user):
     return {field: getattr(user, field) for field in STUDENT_FIELDS}
 
 
-def current_allocation():
-    """Return the saved teams as {team name: [student dict, ...]}, the shape the rule checks use."""
+def current_allocation(teams):
+    """Return the teams as {team name: [student dict, ...]}, the shape the rule checks use."""
     return {
         team.name: [student_dict(member) for member in team.members.all()]
-        for team in Team.objects.prefetch_related('members')
+        for team in teams.prefetch_related('members')
     }
 
 
-def check_adding(student, team_name):
+def check_adding(student, team_name, teams):
     """Check the rules as if a student with no team was added to a team.
 
     amend_allocation only moves students who are already in a team, so this
     gives the same kind of outcome for a student who is not in one.
     """
-    before = current_allocation()
+    before = current_allocation(teams)
     after = {name: list(members) for name, members in before.items()}
     after[team_name].append(student_dict(student))
     evaluation = evaluate_policies(POLICIES, after)
@@ -62,7 +64,7 @@ def new_hard_violations(outcome):
 class TeamStatus:
     """A team, with the messages of the rules it breaks."""
 
-    team: Team
+    team: ProjectTeam
     hard_problems: list[str] = field(default_factory=list)
     soft_problems: list[str] = field(default_factory=list)
 
@@ -82,10 +84,10 @@ class TeamStatus:
         return LABELS[self.state]
 
 
-def team_statuses():
-    """Return a TeamStatus for every saved team, checked against the rules."""
-    evaluation = evaluate_policies(POLICIES, current_allocation())
-    statuses = {team.name: TeamStatus(team) for team in Team.objects.prefetch_related('members')}
+def team_statuses(teams):
+    """Return a TeamStatus for each of the teams, checked against the rules."""
+    evaluation = evaluate_policies(POLICIES, current_allocation(teams))
+    statuses = {team.name: TeamStatus(team) for team in teams.prefetch_related('members')}
     for result in evaluation.results:
         for violation in result.violations:
             status = statuses[violation.team_name]
