@@ -1,0 +1,93 @@
+from unittest import TestCase
+
+from allocations.policies.category_rule import CategoryRulePolicy, disclosed_values
+
+
+def team(attribute, *values):
+    return [{attribute: value} for value in values]
+
+
+class DisclosedValuesTest(TestCase):
+
+    def test_not_provided_and_missing_values_are_skipped_but_false_is_kept(self):
+        students = [{"x": 0}, {"x": None}, {"x": False}, {"x": 3}, {}]
+        self.assertEqual(disclosed_values(students, "x"), [False, 3])
+
+
+class SimilarityRuleTest(TestCase):
+
+    def setUp(self):
+        self.policy = CategoryRulePolicy("workload", "Workload", aim="similarity", max_categories=1)
+
+    def test_identical_answers_are_satisfied(self):
+        result = self.policy.evaluate({"Team 1": team("workload", 2, 2, 2, 2)})
+        self.assertTrue(result.is_satisfied)
+
+    def test_different_answers_are_a_violation(self):
+        result = self.policy.evaluate({"Team 2": team("workload", 1, 2, 2, 3)})
+
+        self.assertEqual(len(result.violations), 1)
+        self.assertEqual(result.violations[0].team_name, "Team 2")
+        self.assertEqual(result.violations[0].severity, 2)          # 3 different, 1 allowed
+        self.assertIn("3 different workload answers", result.violations[0].message)
+
+    def test_max_categories_can_allow_more_than_one_value(self):
+        policy = CategoryRulePolicy("workload", "Workload", aim="similarity", max_categories=2)
+        result = policy.evaluate({"Team 1": team("workload", 1, 2, 2, 1)})
+        self.assertTrue(result.is_satisfied)
+
+    def test_not_provided_answers_are_ignored(self):
+        result = self.policy.evaluate({"Team 1": team("workload", 2, 2, 0, 0)})
+        self.assertTrue(result.is_satisfied)
+
+    def test_non_committed_students_are_not_treated_as_not_provided(self):
+        policy = CategoryRulePolicy("committed", "Commitment", aim="similarity", max_categories=1)
+        result = policy.evaluate({"Team 1": team("committed", True, True, False)})
+
+        self.assertEqual(len(result.violations), 1)
+
+    def test_name_combines_label_and_aim(self):
+        result = self.policy.evaluate({"Team 1": team("workload", 2, 2)})
+        self.assertEqual(result.policy_name, "Workload similarity")
+
+
+class DiversityRuleTest(TestCase):
+
+    def test_enough_categories_is_satisfied(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=2)
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 2, 3, 4)})
+        self.assertTrue(result.is_satisfied)
+
+    def test_too_few_categories_is_a_violation(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=2)
+        result = policy.evaluate({"Team 1": team("ethnicity", 4, 4, 4, 4)})
+
+        self.assertEqual(result.violations[0].severity, 1)
+        self.assertIn("1 disclosed ethnicity categories", result.violations[0].message)
+
+    def test_too_many_in_one_category_is_a_violation(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity",
+                                    min_categories=2, max_per_category=2)
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 1, 1, 2)})
+
+        self.assertEqual(result.violations[0].severity, 1)          # 3 share one, cap 2
+        self.assertIn("3 students share one ethnicity answer", result.violations[0].message)
+
+    def test_both_problems_add_up(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity",
+                                    min_categories=2, max_per_category=2)
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 1, 1, 1)})
+
+        self.assertEqual(result.violations[0].severity, 1 + 2)      # 1 category short, 2 over the cap
+
+    def test_no_cap_means_only_category_count_matters(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=2)
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 1, 1, 2)})
+        self.assertTrue(result.is_satisfied)
+
+    def test_policy_can_be_hard_with_a_priority(self):
+        policy = CategoryRulePolicy("gender", "Gender", aim="diversity", is_hard=True, priority=5)
+        result = policy.evaluate({"Team 1": team("gender", 1, 2)})
+
+        self.assertTrue(result.is_hard)
+        self.assertEqual(result.priority, 5)
