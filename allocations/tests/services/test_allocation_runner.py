@@ -1,6 +1,10 @@
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from django.test import TestCase
 
 from allocations.models import User
+from allocations.services.allocation import AllocationError
 from allocations.services.allocation_runner import run_allocation
 from allocations.services.allocation_settings import AllocationSettings
 from allocations.tests.helpers import STUDENT_NAMES
@@ -61,6 +65,23 @@ class RunAllocationTest(TestCase):
         self.assertIsNotNone(run.error)
         self.assertIsNone(run.allocation)
         self.assertIsNone(run.evaluation)
+
+    def test_team_name_exhaustion_is_returned_as_an_allocation_error(self):
+        with (
+            patch(
+                "allocations.services.allocation_runner.allocate_students",
+                return_value=SimpleNamespace(teams=[()]),
+            ),
+            patch(
+                "allocations.services.allocation_runner.teams_to_allocation",
+                side_effect=AllocationError("No unique team names remain."),
+            ),
+        ):
+            run = run_allocation([], SETTINGS)
+
+        self.assertFalse(run.succeeded)
+        self.assertEqual(run.error, "No unique team names remain.")
+        self.assertIsNone(run.allocation)
 
     def test_warnings_are_a_list(self):
         run = run_allocation(make_students(8), SETTINGS)
