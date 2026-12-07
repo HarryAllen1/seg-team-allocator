@@ -8,6 +8,7 @@ from allocations.services.auto_assign import (
     suggest_team,
     suggestion_code,
 )
+from allocations.services.team_names import team_names
 from allocations.tests.helpers import create_user
 from allocations.tests.team_helpers import (
     create_project,
@@ -91,13 +92,14 @@ class SavePlacementTestCase(TestCase):
     def test_new_team_takes_the_student_and_the_movers(self):
         teams = [create_team(name, 5) for name in ['alpha', 'beta', 'gamma']]
         new_team = save_placement(self.student, self.project, *suggest_team(self.student, self.project))
-        self.assertEqual(new_team.name, 'Team 1')
+        self.assertEqual(new_team.name, team_names(1)[0])
         self.assertEqual(new_team.members.count(), 4)
         self.assertEqual([team.members.count() for team in teams], [4, 4, 4])
 
     def test_new_team_name_is_one_that_is_not_used(self):
-        ProjectTeam.objects.create(project=self.project, name='Team 1')
-        self.assertEqual(next_team_name(self.project), 'Team 2')
+        first_name, second_name = team_names(2)
+        ProjectTeam.objects.create(project=self.project, name=first_name)
+        self.assertEqual(next_team_name(self.project), second_name)
 
     def test_movers_keep_their_team_in_another_project(self):
         teams = [create_team(name, 5) for name in ['alpha', 'beta', 'gamma']]

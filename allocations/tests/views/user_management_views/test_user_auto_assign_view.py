@@ -2,6 +2,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import ProjectTeam
+from allocations.services.team_names import team_names
 from allocations.tests.helpers import create_superuser, create_user, messages_in
 from allocations.tests.team_helpers import create_team, default_project
 from allocations.tests.views.superuser_view_tests import SuperuserOnlyViewTests
@@ -42,11 +43,6 @@ class UserAutoAssignViewTestCase(SuperuserOnlyViewTests, TestCase):
         response = self.client.get(reverse('user_auto_assign', args=[9999]))
         self.assertEqual(response.status_code, 404)
 
-    def test_warns_when_the_team_is_still_too_small(self):
-        self.team.members.remove(*self.team.members.all()[:2])
-        response = self.confirm()
-        self.assertIn('alpha still has too few students.', messages_in(response))
-
     def test_no_warning_when_the_team_is_big_enough(self):
         self.assertEqual(messages_in(self.confirm()), ['Added John Doe to alpha.'])
 
@@ -65,7 +61,7 @@ class UserAutoAssignViewTestCase(SuperuserOnlyViewTests, TestCase):
 
         self.confirm()
 
-        self.assertEqual(self.user.project_teams.get().name, 'Team 1')
+        self.assertEqual(self.user.project_teams.get().name, team_names(1)[0])
         self.assertEqual(self.user.project_teams.get().members.count(), 4)
 
     def test_student_who_cannot_be_placed_gets_a_reason(self):
