@@ -1,6 +1,6 @@
 """Convert other parts of the system's data - i.e. the allocator - into the format the policies take."""
 
-STUDENT_FIELDS = ("first_name", "last_name", "email", "gender", "c_score", "ethnicity")
+STUDENT_FIELDS = ("first_name", "last_name", "email", "gender", "c_score", "ethnicity", "committed", "workload")
 
 
 def student_to_dict(student):

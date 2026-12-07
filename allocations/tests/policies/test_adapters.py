@@ -6,7 +6,8 @@ from allocations.policies.adapters import student_to_dict, teams_to_allocation
 
 def fake_student(email, gender=0, c_score=None):
     return SimpleNamespace(first_name="A", last_name="B", email=email,
-                           gender=gender, c_score=c_score, ethnicity=0)
+                           gender=gender, c_score=c_score, ethnicity=0,
+                           committed=True, workload=0)
 
 
 class AdaptersTest(TestCase):

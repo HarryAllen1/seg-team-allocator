@@ -1,6 +1,9 @@
 from unittest import TestCase
 
-from allocations.policies.attainment import AttainmentSpreadPolicy
+from allocations.policies.attainment import (
+    AttainmentBandsPolicy,
+    AttainmentSpreadPolicy,
+)
 
 
 def scored(*scores):
@@ -50,3 +53,50 @@ class AttainmentSpreadPolicyTest(TestCase):
     def test_policy_is_soft_by_default(self):
         result = self.policy.evaluate({"Team 1": scored(50, 55)})
         self.assertFalse(result.is_hard)
+
+
+BANDS = [[0, 39.99], [40, 69.99], [70, 100]]
+
+
+class AttainmentBandsPolicyTest(TestCase):
+
+    def setUp(self):
+        self.policy = AttainmentBandsPolicy(bands=BANDS)
+
+    def test_team_covering_every_band_is_satisfied(self):
+        result = self.policy.evaluate({"Team 1": scored(35, 52, 58, 81)})
+        self.assertTrue(result.is_satisfied)
+
+    def test_missing_bands_are_a_violation_with_count_as_severity(self):
+        result = self.policy.evaluate({"Team 2": scored(52, 58, 61, 65)})
+
+        self.assertEqual(len(result.violations), 1)
+        violation = result.violations[0]
+        self.assertEqual(violation.team_name, "Team 2")
+        self.assertEqual(violation.severity, 2)
+        self.assertIn("0 to 39.99", violation.message)
+        self.assertIn("70 to 100", violation.message)
+
+    def test_band_edges_count_as_inside_the_band(self):
+        result = self.policy.evaluate({"Team 1": scored(39.99, 40, 70)})
+        self.assertTrue(result.is_satisfied)
+
+    def test_missing_scores_are_ignored(self):
+        team = scored(35, 52, 81) + [{"c_score": None}, {}]
+        self.assertTrue(self.policy.evaluate({"Team 1": team}).is_satisfied)
+
+    def test_team_with_no_scores_gets_a_note_not_a_violation(self):
+        result = self.policy.evaluate({"Team 4": [{"c_score": None}, {}]})
+
+        self.assertTrue(result.is_satisfied)
+        self.assertEqual(len(result.notes), 1)
+        self.assertIn("Team 4", result.notes[0])
+
+    def test_policy_can_be_hard_with_a_priority(self):
+        result = AttainmentBandsPolicy(bands=BANDS, is_hard=True, priority=3).evaluate(
+            {"Team 1": scored(35, 52, 81)}
+        )
+
+        self.assertTrue(result.is_hard)
+        self.assertEqual(result.priority, 3)
+        self.assertEqual(result.policy_name, "Prior attainment bands")
