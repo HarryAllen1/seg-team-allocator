@@ -3,7 +3,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from allocations.models import ProjectTeam, User
+from allocations.models import Project, ProjectTeam, User
 from allocations.tests.helpers import (
     create_staff,
     create_superuser,
@@ -152,8 +152,10 @@ class ProjectPageTestCase(TestCase):
 
     def test_project_list_counts_members_and_teams(self):
         self.project.members.add(create_user('ann'), create_user('bob'))
-        response = self.client.get(reverse('project_list'))
+        Project.objects.create(name='Another project', created_by=self.project.created_by)
+        response = self.client.get(reverse('project_list'), {'project': self.project.pk})
         self.assertContains(response, '2 members')
+        self.assertContains(response, '0 members')
         self.assertContains(response, 'No teams yet')
 
     def test_members_without_a_team_are_paged(self):

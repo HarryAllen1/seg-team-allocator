@@ -12,17 +12,13 @@ urlpatterns = [
     path('log_out/', views.log_out, name='log_out'),
     path('dashboard/', views.dashboard, name='dashboard'),
     path('projects/', views.project_list, name='project_list'),
+    path('projects/create/', views.project_create, name='project_create'),
     path('projects/<int:project_id>/', views.project_detail, name='project_detail'),
     path('projects/<int:project_id>/update/', views.project_update, name='project_update'),
     path(
         'projects/<int:project_id>/allocation-settings/',
         views.project_allocation_settings,
         name='project_allocation_settings',
-    ),
-    path(
-        'projects/<int:project_id>/members/',
-        views.project_update_members,
-        name='project_update_members',
     ),
     path(
         'projects/<int:project_id>/members/add/',

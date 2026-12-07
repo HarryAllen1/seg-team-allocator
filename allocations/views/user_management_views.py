@@ -8,15 +8,13 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
 from django.db.models.functions import Lower
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from allocations.forms import PasswordForm, ProfileForm, UserCreateForm, UserUpdateForm
 from allocations.models import Project, User
-from allocations.services.allocation import (
-    DEFAULT_ALLOCATION_OPTIONS,
-    AllocationError,
-)
+from allocations.services.allocation import AllocationError
 from allocations.services.amendments import AmendmentError, amend_allocation
 from allocations.services.auto_assign import (
     save_placement,
@@ -24,14 +22,13 @@ from allocations.services.auto_assign import (
     suggestion_code,
 )
 from allocations.services.project_choice import selected_project
-from allocations.services.project_results import project_team_statuses
+from allocations.services.project_results import project_policies, project_team_statuses
+from allocations.services.project_rules import options_for_rules
 from allocations.services.return_to import page_to_return_to
 from allocations.services.team_status import (
-    POLICIES,
     check_adding,
     current_allocation,
     new_hard_violations,
-    team_statuses,
 )
 
 USERS_PER_PAGE = 10
@@ -232,25 +229,29 @@ def user_move(request, user_id):
         messages.error(request, 'Add this user to the project before placing them in a team.')
         return redirect(back_url)
     teams = project.teams.order_by('pk')
+    policies = project_policies(project.allocation_rules)
 
     adding = current_team is None
     action, past = ('Add', 'added') if adding else ('Move', 'moved')
     context = {
         'shown_user': shown_user,
         'project': project,
-        'statuses': team_statuses(teams),
+        'statuses': project_team_statuses(teams, project.allocation_rules),
         'current_team': current_team,
         'action': action,
         'past': past,
         'back_url': back_url,
     }
     if request.method == 'POST':
-        target = get_object_or_404(teams, id=request.POST.get('team'))
+        chosen = request.POST.get('team', '')
+        if not chosen.isdigit():
+            raise Http404
+        target = get_object_or_404(teams, id=chosen)
         try:
             if adding:
-                outcome = check_adding(shown_user, target.name, teams)
+                outcome = check_adding(shown_user, target.name, teams, policies)
             else:
-                outcome = amend_allocation(current_allocation(teams), shown_user.email, target.name, POLICIES)
+                outcome = amend_allocation(current_allocation(teams), shown_user.email, target.name, policies)
         except AmendmentError as error:
             messages.error(request, str(error))
             return redirect(back_url)
@@ -301,7 +302,7 @@ def user_auto_assign(request, user_id):
         if request.POST.get('plan') == plan:
             team = save_placement(shown_user, project, team, movers)
             messages.success(request, f'Added {shown_user.get_full_name()} to {team.name}.')
-            if team.members.count() < DEFAULT_ALLOCATION_OPTIONS.min_team_size:
+            if team.members.count() < options_for_rules(project.allocation_rules).min_team_size:
                 messages.warning(request, f'{team.name} still has too few students.')
             return redirect(back_url)
         messages.warning(request, 'The teams have changed. Check the new suggestion.')

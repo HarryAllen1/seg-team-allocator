@@ -49,13 +49,28 @@ class ProjectAllocationSettingsTestCase(TestCase):
         self.project.refresh_from_db()
         self.assertIsNone(self.project.allocation_rules)
 
+    def test_each_rule_uses_its_own_words(self):
+        self.client.force_login(self.creator)
+
+        response = self.client.get(self.settings_url)
+
+        for text in (
+            'Fewest different genders in a team',
+            'Most students with the same ethnicity',
+            'Most different commitment answers in a team',
+            'have a mix of ethnicities',
+            'leave no one alone in their gender',
+            'Biggest gap between marks',
+        ):
+            self.assertContains(response, text)
+
     def test_editor_loads_defaults_without_saving_them(self):
         self.client.force_login(self.creator)
         self.assertContains(self.client.get(self.detail_url), self.settings_url)
 
         response = self.client.get(self.settings_url)
 
-        self.assertContains(response, 'uses the original allocation defaults')
+        self.assertContains(response, 'uses the default rules')
         self.assertEqual(response.context['form']['min_team_size'].value(), 4)
         self.assertEqual(response.context['form']['gender_aim'].value(), 'pairing')
         self.assertEqual(response.context['form']['c_score_mode'].value(), 'ignore')

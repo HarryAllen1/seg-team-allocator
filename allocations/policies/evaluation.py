@@ -27,12 +27,6 @@ class PolicyEvaluation:
             for violation in result.violations
         )
 
-    @property
-    def soft_violations_by_priority(self):
-        """(result, violation) pairs, most important first, for the inspect page."""
-        pairs = [(r, v) for r in self.soft_results for v in r.violations]
-        return sorted(pairs, key=lambda pair: pair[0].priority, reverse=True)
-
 
 def evaluate_policies(policies, allocation):
     """Evaluate every policy against the allocation."""

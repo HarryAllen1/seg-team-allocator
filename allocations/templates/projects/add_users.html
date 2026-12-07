@@ -11,9 +11,10 @@
     <input type="hidden" name="current_page" value="{{ page.number }}">
 
     {# Search is the first button, so pressing Enter in the box searches. #}
+    <label for="search" class="form-label">Search students</label>
     <div class="input-group mb-3" role="search">
-      <input type="search" name="q" value="{{ query }}" class="form-control" aria-label="Search students"
-             placeholder="Search by name, username or email">
+      <input type="search" id="search" name="q" value="{{ query }}" class="form-control"
+             placeholder="Name, username or email">
       <button type="submit" name="page" value="1" class="btn btn-outline-light">Search</button>
       {% if query %}
         <a class="btn btn-outline-secondary" href="?page=1">Clear search</a>
@@ -24,7 +25,7 @@
       <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
         <span><strong>{{ ticked|length }}</strong> of {{ student_count }} students selected</span>
         <div class="d-flex flex-wrap gap-2">
-          <button type="submit" name="action" value="select_all" class="btn btn-outline-primary">Select all</button>
+          <button type="submit" name="action" value="select_all" class="btn btn-outline-primary">Select all {{ student_count }} students</button>
           <button type="submit" name="action" value="clear" class="btn btn-outline-light">Clear selection</button>
           <button type="submit" name="action" value="add" class="btn btn-primary">Add selected users</button>
         </div>

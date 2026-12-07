@@ -82,7 +82,7 @@
             <td>
               {% if status %}
                 <span class="badge border {% include 'partials/team_card_colour.html' %}">{{ status.team.name }}</span>
-                {% if status.label %}<span class="small ms-1">{{ status.label }}</span>{% endif %}
+                <span class="small ms-1">{{ status.label }}</span>
                 {% if status.problems %}
                   <ul class="small mb-0 mt-1">
                     {% for problem in status.problems %}

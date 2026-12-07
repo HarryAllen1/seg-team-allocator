@@ -1,0 +1,53 @@
+{# The team size and rule fields of the allocation rules form, which the template calls "form". #}
+{% if form.errors %}
+  <div class="alert alert-danger" role="alert">
+    {% for error in form.non_field_errors %}
+      <div>{{ error }}</div>
+    {% empty %}
+      Some settings need fixing. Check the messages below.
+    {% endfor %}
+  </div>
+{% endif %}
+
+<div class="card card-body bg-body-secondary mb-4">
+  <h2 class="h5">Team size</h2>
+  <p class="text-body-secondary">Every team must have between the smallest and the largest number of students.</p>
+  <div class="row g-3">
+    <div class="col-sm-6 col-lg-3">
+      {% include 'projects/_allocation_setting.html' with field=form.min_team_size only %}
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      {% include 'projects/_allocation_setting.html' with field=form.max_team_size only %}
+    </div>
+  </div>
+</div>
+
+<h2 class="h5">Rules</h2>
+<ul class="text-body-secondary">
+  <li><strong>Must be met:</strong> a team that breaks the rule is never allowed.</li>
+  <li><strong>Try to meet:</strong> followed as far as possible. Priority 1 is followed first, and each rule needs its own number.</li>
+  <li><strong>Ignore:</strong> the rule is not used.</li>
+</ul>
+{% for rule in form.rule_sections %}
+  <div class="card card-body bg-body-secondary mb-3" data-allocation-rule>
+    <h3 class="h6 mb-1">{{ rule.label }}</h3>
+    <p class="small text-body-secondary">{{ rule.help }}</p>
+    <div class="row g-3">
+      <div class="col-sm-4 col-lg-3" data-mode>
+        {% include 'projects/_allocation_setting.html' with field=rule.mode only %}
+      </div>
+      <div class="col-sm-8 col-lg-5" data-visible-modes="hard soft" data-aim>
+        {% include 'projects/_allocation_setting.html' with field=rule.aim only %}
+      </div>
+      <div class="col-sm-4 col-lg-3" data-visible-modes="soft">
+        {% include 'projects/_allocation_setting.html' with field=rule.priority only %}
+      </div>
+      {% for aim, field in rule.hard_fields %}
+        <div class="{% if field.name == 'c_score_bands' %}col-12 col-lg-6{% else %}col-sm-4 col-lg-3{% endif %}"
+             data-visible-modes="hard" data-visible-aim="{{ aim }}">
+          {% include 'projects/_allocation_setting.html' with field=field only %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endfor %}

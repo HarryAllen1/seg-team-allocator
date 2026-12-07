@@ -36,7 +36,7 @@ def current_allocation(teams):
     }
 
 
-def check_adding(student, team_name, teams):
+def check_adding(student, team_name, teams, policies=POLICIES):
     """Check the rules as if a student with no team was added to a team.
 
     amend_allocation only moves students who are already in a team, so this
@@ -45,8 +45,8 @@ def check_adding(student, team_name, teams):
     before = current_allocation(teams)
     after = {name: list(members) for name, members in before.items()}
     after[team_name].append(student_dict(student))
-    evaluation = evaluate_policies(POLICIES, after)
-    old_keys = violation_keys(evaluate_policies(POLICIES, before))
+    evaluation = evaluate_policies(policies, after)
+    old_keys = violation_keys(evaluate_policies(policies, before))
     added = [violation for key, violation in violation_keys(evaluation).items() if key not in old_keys]
     return AmendmentOutcome(after, evaluation, added)
 
@@ -67,7 +67,6 @@ class TeamStatus:
     team: ProjectTeam
     hard_problems: list[str] = field(default_factory=list)
     soft_problems: list[str] = field(default_factory=list)
-    evaluated: bool = True
 
     @property
     def problems(self):
@@ -75,21 +74,19 @@ class TeamStatus:
 
     @property
     def state(self):
-        """Return the status of an evaluated team."""
-        if not self.evaluated:
-            return None
+        """'invalid' if a hard rule is broken, 'warning' if only soft rules are, otherwise 'valid'."""
         if self.hard_problems:
             return 'invalid'
         return 'warning' if self.soft_problems else 'valid'
 
     @property
     def label(self):
-        return LABELS.get(self.state)
+        return LABELS[self.state]
 
 
-def team_statuses(teams):
-    """Return a TeamStatus for each of the teams, checked against the rules."""
-    evaluation = evaluate_policies(POLICIES, current_allocation(teams))
+def team_statuses(teams, policies=POLICIES):
+    """Return a TeamStatus for each of the teams, checked against the policies."""
+    evaluation = evaluate_policies(policies, current_allocation(teams))
     statuses = {team.name: TeamStatus(team) for team in teams.prefetch_related('members')}
     for result in evaluation.results:
         for violation in result.violations:

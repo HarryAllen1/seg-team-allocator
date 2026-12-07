@@ -11,6 +11,7 @@ from allocations.tests.helpers import (
     create_staff,
     create_user,
     log_in_url_for,
+    rules_form_data,
 )
 
 
@@ -33,38 +34,142 @@ class ProjectListViewTestCase(TestCase):
         self.assertTemplateUsed(response, 'projects/project_list.html')
         self.assertContains(response, 'No projects yet.')
 
-    def test_signed_in_user_can_create_a_project(self):
+    def test_staff_see_a_create_project_button(self):
         self.client.force_login(self.user)
 
-        response = self.client.post(self.url, {'name': 'Research project'})
+        self.assertContains(self.client.get(self.url), f'href="{reverse("project_create")}">Create project</a>')
 
-        project = Project.objects.get()
-        self.assertRedirects(
-            response,
-            reverse('project_detail', args=[project.id]),
-        )
-        self.assertEqual(project.name, 'Research project')
-        self.assertEqual(project.created_by, self.user)
+    def test_the_project_in_use_is_shown_first_with_its_actions(self):
+        Project.objects.create(name='Another project', created_by=self.user)
+        project = Project.objects.create(name='Research project', created_by=self.user)
+        self.client.force_login(self.user)
 
-    def test_project_list_links_to_each_project(self):
+        response = self.client.get(self.url, {'project': project.pk})
+
+        self.assertEqual(response.context['current'], project)
+        self.assertContains(response, 'Current project')
+        for name in ('project_detail', 'project_add_users', 'project_allocation_settings'):
+            self.assertContains(response, f'href="{reverse(name, args=[project.id])}"')
+        self.assertEqual([other.name for other in response.context['projects']], ['Another project'])
+
+    def test_the_current_project_offers_to_assign_teams_until_it_has_some(self):
         project = Project.objects.create(name='Research project', created_by=self.user)
         self.client.force_login(self.user)
 
         response = self.client.get(self.url)
+
+        self.assertContains(response, f'action="{reverse("project_assign_teams", args=[project.id])}"')
+        self.assertContains(response, 'Assign teams</button>')
+        self.assertNotContains(response, 'Regenerate teams')
+
+    def test_the_current_project_offers_to_regenerate_its_teams(self):
+        project = Project.objects.create(name='Research project', created_by=self.user)
+        project.teams.create(name='Team 1')
+        self.client.force_login(self.user)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'Regenerate teams</button>')
+        self.assertContains(response, f'id="regenerate-teams-{project.id}"')
+        self.assertNotContains(response, 'Assign teams</button>')
+
+    def test_other_projects_can_be_made_the_current_one(self):
+        Project.objects.create(name='Alpha', created_by=self.user)
+        other = Project.objects.create(name='Beta', created_by=self.user)
+        self.client.force_login(self.user)
+
+        self.assertContains(self.client.get(self.url), f'href="?project={other.id}">Make current</a>')
+        response = self.client.get(self.url, {'project': other.pk})
+        self.assertEqual(response.context['current'], other)
+        self.assertEqual(self.client.get(self.url).context['current'], other)
+
+    def test_opening_a_project_makes_it_the_current_one(self):
+        Project.objects.create(name='Another project', created_by=self.user)
+        project = Project.objects.create(name='Research project', created_by=self.user)
+        self.client.force_login(self.user)
+
+        self.client.get(reverse('project_detail', args=[project.pk]))
+
+        self.assertEqual(self.client.get(self.url).context['current'], project)
+
+    def test_actions_are_only_offered_to_the_creator(self):
+        colleague = create_user('colleague')
+        colleague.is_staff = True
+        colleague.save()
+        project = Project.objects.create(name='Research project', created_by=colleague)
+        self.client.force_login(self.user)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, 'Research project')
+        self.assertNotContains(response, reverse('project_allocation_settings', args=[project.id]))
+        self.assertNotContains(response, reverse('project_assign_teams', args=[project.id]))
+
+    def test_other_projects_link_to_their_page(self):
+        project = Project.objects.create(name='Research project', created_by=self.user)
+        Project.objects.create(name='Another project', created_by=self.user)
+        self.client.force_login(self.user)
+
+        response = self.client.get(self.url, {'project': Project.objects.get(name='Another project').pk})
 
         self.assertContains(
             response,
             f'href="{reverse("project_detail", args=[project.id])}">Research project</a>',
         )
 
-    def test_blank_project_name_is_rejected(self):
+
+class ProjectCreateViewTestCase(TestCase):
+    def setUp(self):
+        self.url = reverse('project_create')
+        self.user = create_staff()
         self.client.force_login(self.user)
 
-        response = self.client.post(self.url, {'name': ''})
+    def test_url(self):
+        self.assertEqual(self.url, '/projects/create/')
+
+    def test_requires_login(self):
+        self.client.logout()
+        self.assertRedirects(self.client.get(self.url), log_in_url_for(self.url))
+
+    def test_asks_for_the_name_and_the_rules(self):
+        response = self.client.get(self.url)
+
+        self.assertTemplateUsed(response, 'projects/project_create.html')
+        self.assertContains(response, 'Project name')
+        self.assertContains(response, 'Minimum team size')
+        self.assertContains(response, 'Maximum team size')
+        self.assertContains(response, 'How strict?')
+
+    def test_creates_the_project_with_its_rules_and_goes_on_to_add_users(self):
+        response = self.client.post(self.url, {'name': 'Research project', **rules_form_data(min_team_size=2, max_team_size=3)})
+
+        project = Project.objects.get()
+        self.assertRedirects(response, reverse('project_add_users', args=[project.id]))
+        self.assertEqual(project.name, 'Research project')
+        self.assertEqual(project.created_by, self.user)
+        self.assertEqual(project.allocation_rules['min_team_size'], 2)
+        self.assertEqual(project.allocation_rules['max_team_size'], 3)
+
+    def test_the_new_project_becomes_the_current_one(self):
+        Project.objects.create(name='Another project', created_by=self.user)
+        self.client.post(self.url, {'name': 'Research project', **rules_form_data()})
+
+        self.assertEqual(self.client.get(reverse('project_list')).context['current'].name, 'Research project')
+
+    def test_blank_project_name_is_rejected(self):
+        response = self.client.post(self.url, {'name': '', **rules_form_data()})
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Project.objects.exists())
         self.assertContains(response, 'This field is required.')
+
+    def test_reversed_team_size_is_rejected_and_nothing_is_created(self):
+        response = self.client.post(self.url, {'name': 'Research project', **rules_form_data(min_team_size=4, max_team_size=3)})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Project.objects.exists())
+        self.assertContains(response, 'Minimum team size cannot exceed maximum team size.')
+        self.assertContains(response, 'value="Research project"')
 
 
 class ProjectDetailViewTestCase(TestCase):
@@ -230,22 +335,6 @@ class ProjectDetailViewTestCase(TestCase):
         self.project.refresh_from_db()
         self.assertEqual(self.project.name, 'Updated project')
 
-    def test_project_creator_can_assign_users(self):
-        existing_member = create_user('existingmember')
-        self.project.members.add(existing_member)
-        self.client.force_login(self.creator)
-
-        response = self.client.post(
-            reverse('project_update_members', args=[self.project.id]),
-            {'members': [self.member.id]},
-        )
-
-        self.assertRedirects(response, self.url)
-        self.assertQuerySetEqual(
-            self.project.members.order_by('username'),
-            [existing_member, self.member],
-        )
-
     def test_project_creator_can_assign_teams_using_the_existing_allocator(self):
         students = [create_user(f'student{index}') for index in range(4)]
         self.project.members.add(*students)
@@ -295,11 +384,7 @@ class ProjectDetailViewTestCase(TestCase):
         ])
 
         new_members = [create_user(first.lower(), first, last) for first, last in STUDENT_NAMES[4:6]]
-        response = self.client.post(
-            reverse('project_update_members', args=[self.project.id]),
-            {'members': [member.pk for member in new_members]},
-        )
-        self.assertRedirects(response, self.url)
+        self.project.members.add(*new_members)
 
         response = self.client.post(assign_url, follow=True)
 
@@ -372,29 +457,6 @@ class ProjectDetailViewTestCase(TestCase):
             response,
             reverse('export_project_allocation', args=[self.project.id]),
         )
-
-    def test_add_users_form_only_offers_users_not_already_added(self):
-        self.project.members.add(self.member)
-        self.client.force_login(self.creator)
-
-        response = self.client.get(self.url)
-
-        choices = response.context['members_form'].fields['members'].queryset
-        self.assertNotIn(self.member, choices)
-        self.assertIn(self.creator, choices)
-
-    def test_added_user_cannot_be_added_again_by_submitting_form(self):
-        self.project.members.add(self.member)
-        self.client.force_login(self.creator)
-
-        response = self.client.post(
-            reverse('project_update_members', args=[self.project.id]),
-            {'members': [self.member.id]},
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(self.project.members.count(), 1)
-        self.assertContains(response, 'Select a valid choice')
 
     def test_project_creator_can_remove_a_member(self):
         self.project.members.add(self.member)
@@ -488,8 +550,8 @@ class ProjectDetailViewTestCase(TestCase):
         self.client.force_login(self.member)
 
         response = self.client.post(
-            reverse('project_update_members', args=[self.project.id]),
-            {'members': [self.member.id]},
+            reverse('project_add_users', args=[self.project.id]),
+            {'members': [self.member.id], 'action': 'add'},
         )
 
         self.assertEqual(response.status_code, 403)
@@ -519,19 +581,22 @@ class StudentProjectAccessTestCase(TestCase):
 
     def test_student_cannot_create_a_project(self):
         self.client.force_login(self.student)
+        create_url = reverse('project_create')
 
-        response = self.client.post(self.url, {'name': 'Sneaky project'})
+        self.assertEqual(self.client.get(create_url).status_code, 403)
+        response = self.client.post(create_url, {'name': 'Sneaky project', **rules_form_data()})
 
         self.assertEqual(response.status_code, 403)
         self.assertFalse(Project.objects.exists())
 
-    def test_student_is_not_shown_the_create_form(self):
+    def test_student_is_not_shown_the_create_button_or_a_current_project(self):
         self.client.force_login(self.student)
 
         response = self.client.get(self.url)
 
-        self.assertIsNone(response.context['form'])
         self.assertNotContains(response, 'Create project')
+        self.assertNotContains(response, 'Current project')
+        self.assertNotContains(response, 'Make current')
 
     def test_student_only_sees_projects_they_belong_to(self):
         theirs = Project.objects.create(name='Their project', created_by=self.staff)
@@ -547,18 +612,6 @@ class StudentProjectAccessTestCase(TestCase):
     def test_staff_can_create_a_project(self):
         self.client.force_login(self.staff)
 
-        self.client.post(self.url, {'name': 'Staff project'})
+        self.client.post(reverse('project_create'), {'name': 'Staff project', **rules_form_data()})
 
         self.assertTrue(Project.objects.filter(name='Staff project').exists())
-
-    def test_members_form_only_offers_students(self):
-        project = Project.objects.create(name='Project', created_by=self.staff)
-        superuser = create_user('boss', is_superuser=True)
-        self.client.force_login(self.staff)
-
-        response = self.client.get(reverse('project_detail', args=[project.id]))
-        choices = response.context['members_form'].fields['members'].queryset
-
-        self.assertIn(self.student, choices)
-        self.assertNotIn(self.staff, choices)
-        self.assertNotIn(superuser, choices)

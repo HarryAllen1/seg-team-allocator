@@ -119,29 +119,43 @@ class AllocationsPageTestCase(TestCase):
         self.assertContains(response, 'card bg-success ', count=1)
         self.assertContains(response, 'card bg-danger ', count=1)
 
-    def test_configured_projects_show_rosters_without_policy_status_across_pages(self):
+    def save_team_size(self, smallest, largest):
         rules = default_rule_config()
-        rules.update(min_team_size=2, max_team_size=2)
+        rules.update(min_team_size=smallest, max_team_size=largest)
         self.project.allocation_rules = rules
         self.project.save(update_fields=['allocation_rules'])
+
+    def test_teams_are_checked_against_the_saved_team_size_on_every_page(self):
+        self.save_team_size(2, 2)
         team = self.create_team('alpha', 2)
         self.create_team('beta', 3)
 
         for url in [self.url, reverse('project_detail', args=[self.project.pk])]:
             with self.subTest(url=url):
                 response = self.client.get(url)
-                self.assertContains(response, 'alpha')
-                self.assertContains(response, 'beta')
-                self.assertNotContains(response, 'card bg-success ')
-                self.assertNotContains(response, 'card bg-danger ')
-                self.assertNotContains(response, 'Follows all rules')
-                self.assertNotContains(response, 'Breaks a hard rule')
+                self.assertContains(response, 'card bg-success ', count=1)
+                self.assertContains(response, 'card bg-danger ', count=1)
+                self.assertContains(response, 'beta has 3 students; Teams must have no more than 2')
 
-        member = team.members.first()
-        response = self.client.get(reverse('user_detail', args=[member.pk]))
-        self.assertContains(response, 'alpha')
-        self.assertNotContains(response, 'bg-success bg-opacity-10')
-        self.assertNotContains(response, 'Follows all rules')
+        response = self.client.get(reverse('user_detail', args=[team.members.first().pk]))
+        self.assertContains(response, 'bg-success bg-opacity-10')
+
+    def test_saving_a_smaller_team_size_turns_the_teams_red(self):
+        self.create_team('alpha', 4)
+        self.assertContains(self.client.get(self.url), 'card bg-success ', count=1)
+        self.save_team_size(1, 2)
+        response = self.client.get(self.url)
+        self.assertContains(response, 'card bg-danger ', count=1)
+        self.assertContains(response, 'alpha has 4 students; Teams must have no more than 2')
+
+    def test_ignored_rules_are_not_checked(self):
+        for name in ('alpha', 'beta'):
+            self.create_team_with_lone_woman(name)
+        rules = default_rule_config()
+        rules['rules']['gender']['mode'] = 'ignore'
+        self.project.allocation_rules = rules
+        self.project.save(update_fields=['allocation_rules'])
+        self.assertNotContains(self.client.get(self.url), 'card bg-warning ')
 
     def test_members_are_links_to_their_user_page(self):
         team = self.create_team('alpha', 4)

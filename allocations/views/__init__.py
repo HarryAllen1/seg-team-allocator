@@ -11,12 +11,12 @@ from .project_member_views import project_add_users, project_remove_all_members
 from .project_views import (
     project_allocation_settings,
     project_assign_teams,
+    project_create,
     project_delete,
     project_detail,
     project_list,
     project_remove_member,
     project_update,
-    project_update_members,
 )
 from .session_views import dashboard, home, log_in, log_out, register
 from .user_management_views import (
@@ -45,13 +45,13 @@ __all__ = [
     "project_add_users",
     "project_allocation_settings",
     "project_assign_teams",
+    "project_create",
     "project_delete",
     "project_detail",
     "project_list",
     "project_remove_all_members",
     "project_remove_member",
     "project_update",
-    "project_update_members",
     "register",
     "superuser_required",
     "upload_cohort",

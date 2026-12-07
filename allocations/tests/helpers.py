@@ -33,6 +33,28 @@ def create_superuser():
     return create_user('janedoe', 'Jane', 'Doe', is_superuser=True)
 
 
+def rules_form_data(**changes):
+    """Return the data of a valid allocation rules form, teams of 4 to 5, with the given fields changed."""
+    return {
+        'min_team_size': 4,
+        'max_team_size': 5,
+        'gender_mode': 'soft',
+        'gender_aim': 'pairing',
+        'gender_priority': 2,
+        'ethnicity_mode': 'soft',
+        'ethnicity_aim': 'diversity',
+        'ethnicity_priority': 3,
+        'workload_mode': 'soft',
+        'workload_aim': 'similarity',
+        'workload_priority': 4,
+        'commitment_mode': 'hard',
+        'commitment_aim': 'similarity',
+        'commitment_max_categories': 1,
+        'c_score_mode': 'ignore',
+        **changes,
+    }
+
+
 def create_staff():
     """Create a member of staff who is not a superuser."""
     user = create_user('staff', 'Sam', 'Staff')

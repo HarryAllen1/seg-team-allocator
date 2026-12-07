@@ -39,9 +39,6 @@
         <a class="btn btn-outline-primary" href="{% url 'export_project_allocation' project.id %}">Download CSV</a>
       {% endif %}
     </div>
-    {% for error in members_form.members.errors %}
-      <div class="alert alert-danger">{{ error }}</div>
-    {% endfor %}
     {% if can_assign_teams and has_teams %}
       <div class="modal fade" id="regenerate-teams-{{ project.id }}" tabindex="-1" aria-labelledby="regenerate-teams-title-{{ project.id }}" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
