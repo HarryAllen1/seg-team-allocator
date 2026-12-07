@@ -126,7 +126,8 @@ class ProjectAllocationSettingsTestCase(TestCase):
 
         response = self.client.post(self.assign_url, follow=True)
 
-        self.assertContains(response, 'Team size (hard, met)')
+        self.assertContains(response, 'Team 1')
+        self.assertContains(response, 'Team 2')
         self.assertCountEqual([team.members.count() for team in self.project.teams.all()], [2, 2])
         self.assertRedirects(
             self.client.post(self.settings_url, dict(self.settings, min_team_size='3', max_team_size='3')),

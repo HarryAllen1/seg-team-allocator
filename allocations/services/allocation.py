@@ -12,8 +12,6 @@ from allocations.models import User
 from allocations.services.configured_scoring import (
     configured_hard_rules_pass,
     configured_team_cost,
-    pairing_issues,
-    rule_observations,
 )
 
 MAX_STUDENTS = 1000
@@ -240,21 +238,8 @@ def team_metrics(team, options, cohort_gender_counts=None):
         'ethnicity_repeated_pairs': sum(a == b for a, b in combinations(ethnicities, 2)),
         'ethnicity_below_minimum': options.ethnicity_mode == 'soft' and len(set(ethnicities)) < 2,
     }
-    score = team_cost(team, options, cohort_gender_counts)
-    if options.rule_config is None:
-        metrics['high_penalty'], low = score
-        metrics['low_penalty'] = str(low)
-    else:
-        observations = rule_observations(team, options, cohort_gender_counts)
-        by_key = {entry['key']: entry for entry in observations}
-        gender = by_key.get('gender')
-        metrics['gender_issues'] = (
-            pairing_issues(team, cohort_gender_counts) if gender and gender['aim'] == 'pairing' else []
-        )
-        metrics['c_score_exceeded'] = False
-        metrics['ethnicity_below_minimum'] = False
-        metrics['rule_observations'] = observations
-        metrics['soft_cost'] = tuple(str(value) for value in score)
+    metrics['high_penalty'], low = team_cost(team, options, cohort_gender_counts)
+    metrics['low_penalty'] = str(low)
     return metrics
 
 
@@ -547,14 +532,14 @@ def allocate_students(students: Iterable[User], options: AllocationOptions = DEF
 
 def build_allocation_result(teams, options, cohort_gender_counts, search_limited):
     teams = tuple(tuple(team) for team in teams)
+    if options.rule_config is not None:
+        return AllocationResult(teams, (), (), search_limited)
     metrics = tuple(team_metrics(team, options, cohort_gender_counts) for team in teams)
     warnings = allocation_warnings(metrics, options)
     return AllocationResult(teams, metrics, tuple(warnings), search_limited)
 
 
 def allocation_warnings(metrics, options):
-    if options.rule_config is not None:
-        return []
     warnings = []
     for number, metric in enumerate(metrics, start=1):
         if metric['c_score_exceeded']:

@@ -9,7 +9,8 @@ from allocations.services.allocation import (
     AllocationError,
     allocate_students,
     count_genders,
-    rule_observations,
+    known_marks,
+    score_spread,
     team_cost,
 )
 from allocations.services.project_rules import default_rule_config, options_for_rules
@@ -35,30 +36,16 @@ class ConfiguredAllocationTests(SimpleTestCase):
             4, 4, c_score={'mode': 'soft', 'aim': 'similarity'}, ethnicity={'mode': 'soft', 'aim': 'diversity'},
         )
         result = allocate_students(cohort, options_for_rules(config))
-        self.assertEqual([metric['c_score_spread'] for metric in result.metrics], ['0', '0'])
+        self.assertEqual([score_spread(known_marks(team)) for team in result.teams], [0, 0])
         self.assertTrue(all(len({member.ethnicity for member in team}) == 1 for team in result.teams))
 
         config['order'] = ['ethnicity', 'c_score', 'gender', 'workload', 'commitment']
         result = allocate_students(reversed(cohort), options_for_rules(config))
-        self.assertEqual([metric['c_score_spread'] for metric in result.metrics], ['5', '5'])
+        self.assertEqual([score_spread(known_marks(team)) for team in result.teams], [5, 5])
         for team in result.teams:
             self.assertEqual(sum(member.ethnicity == Ethnicity.ASIAN for member in team), 2)
-        measurement = result.metrics[0]['rule_observations'][0]['measurement']
-        self.assertIn('4 of 6 disclosed pairs differ', measurement)
-        self.assertNotIn('target', measurement)
-        self.assertIsNone(result.metrics[0]['rule_observations'][0]['passes'])
+        self.assertEqual(result.metrics, ())
         self.assertEqual(result.warnings, ())
-
-    def test_soft_rules_report_insufficient_disclosed_data_without_a_warning(self):
-        config = config_with_rules(
-            4, 4, c_score={'mode': 'soft'}, ethnicity={'mode': 'soft'}, gender={'mode': 'soft'},
-        )
-        result = allocate_students(students(4, c_score=None), options_for_rules(config))
-        self.assertEqual(result.warnings, ())
-        self.assertEqual(
-            [rule['measurement'] for rule in result.metrics[0]['rule_observations']],
-            ['Insufficient disclosed data to compare'] * 3,
-        )
 
     def test_different_team_counts_are_compared_using_the_average_team_cost(self):
         cohort = students(6)
@@ -67,7 +54,7 @@ class ConfiguredAllocationTests(SimpleTestCase):
         config = config_with_rules(2, 4, c_score={'mode': 'soft', 'aim': 'similarity'})
         result = allocate_students(cohort, options_for_rules(config))
         self.assertEqual([len(team) for team in result.teams], [2, 2, 2])
-        self.assertEqual(sum(Decimal(metric['c_score_spread']) for metric in result.metrics), 4)
+        self.assertEqual(sum(score_spread(known_marks(team)) for team in result.teams), 4)
 
     def test_numeric_diversity_rewards_separation_between_adjacent_disclosed_scores(self):
         config = config_with_rules(4, 5, c_score={'mode': 'soft', 'aim': 'diversity'})
@@ -115,7 +102,14 @@ class ConfiguredAllocationTests(SimpleTestCase):
         result = allocate_students(reversed(cohort), options)
         self.assertCountEqual([student for team in result.teams for student in team], cohort)
         for team in result.teams:
-            self.assertTrue(all(rule['passes'] for rule in rule_observations(team, options, count_genders(cohort))))
+            marks = known_marks(team)
+            self.assertTrue(any(mark < 40 for mark in marks))
+            self.assertTrue(any(40 <= mark < 70 for mark in marks))
+            self.assertTrue(any(mark >= 70 for mark in marks))
+            self.assertCountEqual(count_genders(team).values(), [2, 2])
+            self.assertEqual(len({member.workload for member in team}), 1)
+            self.assertEqual(sum(member.ethnicity == Ethnicity.ASIAN for member in team), 2)
+            self.assertEqual(sum(member.committed for member in team), 2)
         self.assertEqual(result.warnings, ())
 
     def test_pairing_exempts_a_student_only_when_no_match_exists_in_the_cohort(self):

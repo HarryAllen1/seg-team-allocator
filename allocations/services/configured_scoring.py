@@ -1,3 +1,5 @@
+"""Check and score candidate teams during allocation search."""
+
 from collections import Counter
 from fractions import Fraction
 from itertools import pairwise
@@ -73,104 +75,30 @@ def configured_team_cost(team, config, cohort_gender_counts):
     return tuple(cost)
 
 
-def _rule_assessment(team, key, rule, cohort_gender_counts, *, complete=True, report=False):
+def _hard_rule_passes(team, key, rule, cohort_gender_counts, *, complete):
     values = disclosed_values(team, key)
     aim = rule['aim']
     if key == 'c_score':
         if aim == 'similarity':
-            spread = mark_spread(values)
-            passed = spread <= Fraction(str(rule['max_spread']))
-            measurement = ''
-            if report:
-                maximum = f'{float(rule["max_spread"]):g}'
-                measurement = f'Mark spread {float(spread):g} points (target at most {maximum})'
-                if len(values) < 2:
-                    measurement = f'Fewer than two marks disclosed (target spread at most {maximum})'
-            return passed, measurement
-        if not complete:
-            return True, ''
-        bands = mark_bands(rule)
-        represented = sum(any(lower <= value <= upper for value in values) for lower, upper in bands)
-        measurement = ''
-        if report:
-            minimum_gap, mean_gap = _mark_gaps(values)
-            measurement = f'{represented} of {len(bands)} mark bands represented'
-            if len(values) >= 2:
-                measurement += f', minimum gap {float(minimum_gap):g} points, mean gap {float(mean_gap):g} points'
-            else:
-                measurement += ', fewer than two marks disclosed'
-        return represented == len(bands), measurement
+            return mark_spread(values) <= Fraction(str(rule['max_spread']))
+        return not complete or all(
+            any(lower <= value <= upper for value in values)
+            for lower, upper in mark_bands(rule)
+        )
     if aim == 'pairing':
-        if not complete:
-            return True, ''
-        issues = pairing_issues(team, cohort_gender_counts)
-        return not issues, f'{len(issues)} of {len(values)} students with disclosed gender are unpaired'
+        return not complete or not pairing_issues(team, cohort_gender_counts)
+
     counts = Counter(values)
-    distinct = len(counts)
     if aim == 'similarity':
-        measurement = f'{distinct} disclosed categories (target at most {rule["max_categories"]})' if report else ''
-        if report:
-            preferred, pairs = _category_pairs(counts, aim)
-            measurement = f'{preferred} of {pairs} disclosed pairs match, {measurement}'
-        return distinct <= rule['max_categories'], measurement
+        return len(counts) <= rule['max_categories']
     max_per_category = rule.get('max_per_category')
-    largest = max(counts.values(), default=0)
-    passed = (not complete or distinct >= rule['min_categories']) and (
-        max_per_category is None or largest <= max_per_category
+    return (not complete or len(counts) >= rule['min_categories']) and (
+        max_per_category is None or max(counts.values(), default=0) <= max_per_category
     )
-    measurement = ''
-    if report:
-        preferred, pairs = _category_pairs(counts, aim)
-        measurement = f'{preferred} of {pairs} disclosed pairs differ, {distinct} disclosed categories (target at least {rule["min_categories"]})'
-        if max_per_category is not None:
-            measurement += f', largest category has {largest} student(s) (target at most {max_per_category})'
-    return passed, measurement
 
 
 def configured_hard_rules_pass(team, config, cohort_gender_counts, *, complete):
     return all(
-        _rule_assessment(team, key, rule, cohort_gender_counts, complete=complete)[0]
+        _hard_rule_passes(team, key, rule, cohort_gender_counts, complete=complete)
         for key, rule in config['rules'].items() if rule['mode'] == 'hard'
     )
-
-
-def _soft_measurement(team, key, aim, cohort_gender_counts):
-    values = disclosed_values(team, key)
-    if aim == 'pairing' and values:
-        issues = pairing_issues(team, cohort_gender_counts)
-        return f'{len(issues)} of {len(values)} students with disclosed gender are unpaired'
-    if len(values) < 2:
-        return 'Insufficient disclosed data to compare'
-    if key == 'c_score':
-        if aim == 'similarity':
-            return f'Mark spread {float(mark_spread(values)):g} points'
-        minimum_gap, mean_gap = _mark_gaps(values)
-        return f'Minimum gap {float(minimum_gap):g} points, mean gap {float(mean_gap):g} points'
-    preferred, pairs = _category_pairs(Counter(values), aim)
-    verb = 'match' if aim == 'similarity' else 'differ'
-    return f'{preferred} of {pairs} disclosed pairs {verb}'
-
-
-def rule_observations(team, options, cohort_gender_counts):
-    config = options.rule_config
-    if config is None:
-        return []
-    observations = []
-    for key in config['order']:
-        rule = config['rules'][key]
-        if rule['mode'] == 'ignore':
-            continue
-        if rule['mode'] == 'hard':
-            passed, measurement = _rule_assessment(team, key, rule, cohort_gender_counts, report=True)
-        else:
-            passed = None
-            measurement = _soft_measurement(team, key, rule['aim'], cohort_gender_counts)
-        observations.append({
-            'key': key,
-            'label': RULE_LABELS[key],
-            'mode': rule['mode'],
-            'aim': rule['aim'],
-            'measurement': measurement,
-            'passes': passed,
-        })
-    return observations

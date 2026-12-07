@@ -10,7 +10,7 @@
   <a href="{% url 'project_detail' project.id %}" class="link-secondary">{{ project.name }}</a>
   <h1 class="h3 mt-2">Allocation settings</h1>
   <p class="text-body-secondary">
-    Saving updates the rule results shown for current teams. Team membership changes when you assign teams or place a member.
+    Saved settings apply when you assign teams or place a late joiner.
   </p>
   {% if project.allocation_rules is None %}
     <p class="alert alert-info">This project uses the original allocation defaults until you save its settings.</p>

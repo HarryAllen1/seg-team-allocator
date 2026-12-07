@@ -119,28 +119,29 @@ class AllocationsPageTestCase(TestCase):
         self.assertContains(response, 'card bg-success ', count=1)
         self.assertContains(response, 'card bg-danger ', count=1)
 
-    def test_saved_team_size_has_the_same_status_across_project_pages(self):
+    def test_configured_projects_show_rosters_without_policy_status_across_pages(self):
         rules = default_rule_config()
         rules.update(min_team_size=2, max_team_size=2)
         self.project.allocation_rules = rules
         self.project.save(update_fields=['allocation_rules'])
-        valid_team = self.create_team('alpha', 2)
+        team = self.create_team('alpha', 2)
         self.create_team('beta', 3)
 
         for url in [self.url, reverse('project_detail', args=[self.project.pk])]:
             with self.subTest(url=url):
                 response = self.client.get(url)
-                self.assertContains(response, 'card bg-success ', count=1)
-                self.assertContains(response, 'card bg-danger ', count=1)
-                self.assertContains(response, 'Meets hard rules')
-                self.assertContains(response, 'Breaks a hard rule')
-                self.assertContains(response, 'Team size (hard, met): 2 students, allowed 2 to 2.')
-                self.assertContains(response, 'Team size (hard, unmet): 3 students, allowed 2 to 2.')
+                self.assertContains(response, 'alpha')
+                self.assertContains(response, 'beta')
+                self.assertNotContains(response, 'card bg-success ')
+                self.assertNotContains(response, 'card bg-danger ')
+                self.assertNotContains(response, 'Follows all rules')
+                self.assertNotContains(response, 'Breaks a hard rule')
 
-        member = valid_team.members.first()
+        member = team.members.first()
         response = self.client.get(reverse('user_detail', args=[member.pk]))
-        self.assertContains(response, 'bg-success bg-opacity-10')
-        self.assertContains(response, 'Meets hard rules')
+        self.assertContains(response, 'alpha')
+        self.assertNotContains(response, 'bg-success bg-opacity-10')
+        self.assertNotContains(response, 'Follows all rules')
 
     def test_members_are_links_to_their_user_page(self):
         team = self.create_team('alpha', 4)

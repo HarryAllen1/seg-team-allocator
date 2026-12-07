@@ -36,7 +36,6 @@ class ProjectPlacementTests(TestCase):
 
         response = self.client.post(self.url, follow=True)
         self.assertContains(response, 'Existing students moved: 1')
-        self.assertContains(response, 'C-score (hard, met, similarity)')
         self.assertCountEqual(self.first.members.all(), [*self.members[:3], self.members[-1]])
         self.assertCountEqual(self.second.members.all(), self.members[3:7])
         self.assertCountEqual(other_team.members.all(), [self.members[3]])
