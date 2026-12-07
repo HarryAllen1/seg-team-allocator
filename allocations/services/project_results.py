@@ -13,10 +13,11 @@ def run_project_allocation(members, rules):
         return run_allocation(members, AllocationSettings())
     try:
         result = allocate_students(members, options_for_rules(rules))
+        allocation = teams_to_allocation(result.teams)
     except AllocationError as error:
         return AllocationRun(error=str(error))
     return AllocationRun(
-        allocation=teams_to_allocation(result.teams),
+        allocation=allocation,
         warnings=list(result.warnings),
         search_limited=result.search_limited,
     )

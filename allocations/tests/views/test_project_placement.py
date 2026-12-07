@@ -3,6 +3,7 @@ from django.urls import reverse
 
 from allocations.models import Project
 from allocations.services.project_rules import default_rule_config
+from allocations.services.team_names import team_names
 from allocations.tests.helpers import create_staff, create_user
 
 
@@ -49,6 +50,22 @@ class ProjectPlacementTests(TestCase):
         self.assertCountEqual(self.first.members.all(), self.members[:4])
         self.assertCountEqual(self.second.members.all(), self.members[4:7])
         self.assertFalse(self.members[-1].project_teams.exists())
+
+    def test_new_team_uses_the_next_available_generated_name(self):
+        config = self.project.allocation_rules
+        config.update(min_team_size=2, max_team_size=3)
+        config['rules']['c_score']['mode'] = 'ignore'
+        self.project.save(update_fields=['allocation_rules'])
+        self.first.members.remove(self.members[3])
+        self.project.members.remove(self.members[3])
+        self.first.name, expected_name = team_names(2)
+        self.first.save(update_fields=['name'])
+
+        response = self.client.post(self.url, follow=True)
+
+        self.assertContains(response, expected_name)
+        new_team = self.project.teams.exclude(pk__in=[self.first.pk, self.second.pk]).get()
+        self.assertEqual(new_team.name, expected_name)
 
     def test_placing_member_can_close_a_team_after_a_size_change(self):
         config = self.project.allocation_rules

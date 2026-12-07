@@ -2,6 +2,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import Project
+from allocations.services.team_names import team_names
 from allocations.tests.helpers import create_staff, create_user, log_in_url_for
 
 
@@ -126,8 +127,8 @@ class ProjectAllocationSettingsTestCase(TestCase):
 
         response = self.client.post(self.assign_url, follow=True)
 
-        self.assertContains(response, 'Team 1')
-        self.assertContains(response, 'Team 2')
+        for name in team_names(2):
+            self.assertContains(response, name)
         self.assertCountEqual([team.members.count() for team in self.project.teams.all()], [2, 2])
         self.assertRedirects(
             self.client.post(self.settings_url, dict(self.settings, min_team_size='3', max_team_size='3')),

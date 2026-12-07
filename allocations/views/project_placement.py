@@ -11,6 +11,7 @@ from allocations.models import Project
 from allocations.services.allocation import AllocationError
 from allocations.services.late_allocation import allocate_late_student
 from allocations.services.project_rules import options_for_rules
+from allocations.services.team_names import next_team_name
 
 from .project_transactions import ProjectAllocationState, retry_project_write
 
@@ -36,23 +37,20 @@ def place_member(request, project_id, user_id, *, notify):
     try:
         options = options_for_rules(project.allocation_rules)
         result = allocate_late_student(state.rosters, member, options)
+        with state.save_if_current():
+            assigned_team, moved = _save_placement(project, member, state.teams, state.rosters, result)
     except AllocationError as error:
         notify(messages.ERROR, str(error))
         return destination
 
-    with state.save_if_current():
-        assigned_team, moved = _save_placement(project, member, state.teams, state.rosters, result)
     notify(messages.SUCCESS, f'{member.get_full_name()} joined {assigned_team.name}. Existing students moved: {moved}.')
     return destination
 
 
 def _save_placement(project, member, teams, rosters, result):
     names = {team.name for team in teams}
-    next_number = 1
     for _ in result.teams[len(teams):]:
-        while f'Team {next_number}' in names:
-            next_number += 1
-        team = project.teams.create(name=f'Team {next_number}')
+        team = project.teams.create(name=next_team_name(names))
         teams.append(team)
         names.add(team.name)
         rosters.append([])

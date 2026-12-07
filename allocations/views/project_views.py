@@ -80,7 +80,7 @@ def _project_detail_context(project, user, *, project_form=None, members_form=No
     statuses = ()
     unassigned_members = ()
     if is_creator:
-        # In the order the teams were made, so Team 2 comes before Team 10.
+        # Keep team creation order across pages.
         checked = project_team_statuses(project.teams.order_by('pk'), project.allocation_rules)
         statuses = Paginator(checked, TEAMS_PER_PAGE).get_page(pages.get('page'))
         without_team = project.members.exclude(
