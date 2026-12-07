@@ -24,6 +24,11 @@ urlpatterns = [
         name='project_add_users',
     ),
     path(
+        'projects/<int:project_id>/import/',
+        views.project_import_cohort,
+        name='project_import_cohort',
+    ),
+    path(
         'projects/<int:project_id>/members/remove_all/',
         views.project_remove_all_members,
         name='project_remove_all_members',

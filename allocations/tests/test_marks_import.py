@@ -98,7 +98,8 @@ class RejectedMarksFileTests(unittest.TestCase):
         self.assertEqual(error_cells(r), {(2, 'c-score')})
 
     def test_non_integer_and_out_of_range_scores(self):
-        r = parse_marks_csv(marks_of('A A,a@x.ac.uk,55.5', 'B B,b@x.ac.uk,abc', 'C C,c@x.ac.uk,101', 'D D,d@x.ac.uk,-1'))
+        rows = ('A A,a@x.ac.uk,55.5', 'B B,b@x.ac.uk,abc', 'C C,c@x.ac.uk,101', 'D D,d@x.ac.uk,-1')
+        r = parse_marks_csv(marks_of(*rows))
         self.assertEqual(error_cells(r), {(2, 'c-score'), (3, 'c-score'), (4, 'c-score'), (5, 'c-score')})
 
     def test_wrong_number_of_fields(self):
@@ -108,6 +109,21 @@ class RejectedMarksFileTests(unittest.TestCase):
     def test_every_problem_is_reported_not_just_the_first(self):
         r = parse_marks_csv(marks_of('A A,,10', 'B B,b@x.ac.uk,999', 'C C,c@x.ac.uk,'))
         self.assertEqual(len(r.errors), 3)
+
+
+class HostileMarksFileTests(unittest.TestCase):
+    def test_a_value_that_is_far_too_long_is_reported(self):
+        r = parse_marks_csv(b'name,email,c-score\n' + b'x' * 200_000 + b',a@x.ac.uk,50\n')
+        self.assertFalse(r.is_valid)
+        self.assertIn('could not be read as a CSV file', r.errors[0].message)
+
+    def test_nul_characters_are_reported(self):
+        r = parse_marks_csv(b'name,email,c-score\nAnn\x00,a@x.ac.uk,50\n')
+        self.assertIn('NUL', r.errors[0].message)
+
+    def test_only_ascii_digits_count_as_scores(self):
+        r = parse_marks_csv(marks_of('A A,a@x.ac.uk,\u0665\u0660', 'B B,b@x.ac.uk,5_0'))
+        self.assertEqual(error_cells(r), {(2, 'c-score'), (3, 'c-score')})
 
 
 class MergeTests(unittest.TestCase):

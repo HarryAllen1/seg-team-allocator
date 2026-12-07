@@ -204,39 +204,63 @@ class ProjectMembersForm(BootstrapFormMixin, forms.Form):
         self.project.members.add(*self.cleaned_data['members'])
 
 
-# Rejects a name that does not end in .csv and a file larger than 2 MB, with a readable message
-# (Note: File size is not too necessary and may be removed)
-MAX_UPLOAD_BYTES = 2 * 1024 * 1024  # 2 MB is far more than ~300 students need
+# An uploaded CSV file must have a .csv name and be at most 2 MB, which is far more than ~300 students need.
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 
 
 def _check_csv_upload(upload):
-    """Shared checks for the uploaded CSV files: the extension and the size."""
+    """Shared checks for an uploaded CSV file: the extension and the size."""
     if not upload.name.lower().endswith('.csv'):
-        raise forms.ValidationError('Please upload a file with a .csv extension.')
+        raise forms.ValidationError(f"'{upload.name}': please upload a file with a .csv extension.")
     if upload.size > MAX_UPLOAD_BYTES:
-        raise forms.ValidationError('The file is larger than 2 MB. Check that it is the right file.')
+        raise forms.ValidationError(f"'{upload.name}' is larger than 2 MB. Check that it is the right file.")
     return upload
 
 
-class CohortUploadForm(BootstrapFormMixin, forms.Form):
-    """Form for a logged in user to upload a registrations CSV file, and optionally a marks file."""
+class MultipleFileInput(forms.ClearableFileInput):
+    """A file input that lets the user choose more than one file."""
 
-    file = forms.FileField(
+    allow_multiple_selected = True
+
+
+class MultipleFileField(forms.FileField):
+    """A file field that cleans to a list of the uploaded files, which is empty if none was chosen."""
+
+    widget = MultipleFileInput
+
+    def clean(self, data, initial=None):
+        files = [upload for upload in (data if isinstance(data, list | tuple) else [data]) if upload]
+        if not files:
+            if self.required:
+                raise forms.ValidationError(self.error_messages['required'], code='required')
+            return []
+        clean_one = super().clean
+        return [clean_one(upload, initial) for upload in files]
+
+
+class CohortUploadForm(BootstrapFormMixin, forms.Form):
+    """Form for a superuser to upload registrations CSV files, and optionally marks files.
+
+    Each field takes one or more files, and cleans to a list of them.
+    """
+
+    file = MultipleFileField(
         label='Registrations CSV file',
         help_text='One row per student. Required columns: first_name, last_name, email. '
-        'Optional: gender, ethnicity, c-score, and any other columns.',
-        widget=forms.ClearableFileInput(attrs={'accept': '.csv,text/csv'}),
+        'Optional: gender, ethnicity, schedule, ambition, c-score, and any other columns. '
+        'You can choose more than one file.',
+        widget=MultipleFileInput(attrs={'accept': '.csv,text/csv'}),
     )
-    marks_file = forms.FileField(
+    marks_file = MultipleFileField(
         label='Marks CSV file (optional)',
         required=False,
-        help_text='Columns: name, email, c-score. Students are matched to the registrations file by email.',
-        widget=forms.ClearableFileInput(attrs={'accept': '.csv,text/csv'}),
+        help_text='Columns: name, email, c-score. Students are matched to the registrations files by email. '
+        'You can choose more than one file.',
+        widget=MultipleFileInput(attrs={'accept': '.csv,text/csv'}),
     )
 
     def clean_file(self):
-        return _check_csv_upload(self.cleaned_data['file'])
+        return [_check_csv_upload(upload) for upload in self.cleaned_data['file']]
 
     def clean_marks_file(self):
-        upload = self.cleaned_data['marks_file']
-        return _check_csv_upload(upload) if upload else None
+        return [_check_csv_upload(upload) for upload in self.cleaned_data['marks_file']]
