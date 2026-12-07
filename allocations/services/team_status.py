@@ -67,6 +67,7 @@ class TeamStatus:
     team: ProjectTeam
     hard_problems: list[str] = field(default_factory=list)
     soft_problems: list[str] = field(default_factory=list)
+    evaluated: bool = True
 
     @property
     def problems(self):
@@ -74,14 +75,16 @@ class TeamStatus:
 
     @property
     def state(self):
-        """'invalid' if a hard rule is broken, 'warning' if only soft rules are, otherwise 'valid'."""
+        """Return the status of an evaluated team."""
+        if not self.evaluated:
+            return None
         if self.hard_problems:
             return 'invalid'
         return 'warning' if self.soft_problems else 'valid'
 
     @property
     def label(self):
-        return LABELS[self.state]
+        return LABELS.get(self.state)
 
 
 def team_statuses(teams):

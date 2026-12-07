@@ -99,6 +99,7 @@ class Project(models.Model):
         blank=True,
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    allocation_rules = models.JSONField(blank=True, null=True)
 
     class Meta:
         ordering: ClassVar[list[str]] = ['name']

@@ -21,6 +21,7 @@ from allocations.services.allocation import (
 )
 
 MAX_DONOR_CHECKS = 30000
+MAX_CONFIGURED_MOVE_CHECKS = 30000
 
 
 def allocate_late_student(
@@ -28,10 +29,6 @@ def allocate_late_student(
     student: User,
     options: AllocationOptions = DEFAULT_ALLOCATION_OPTIONS,
 ) -> AllocationResult:
-    # place a student into teams already allocated under the same options
-    # fill a valid vacancy first
-    # otherwise try moving existing students to one new team
-    # leave the original allocation unchanged
     options = validate_options(options)
     try:
         rosters = [list(team) for team in teams]
@@ -47,6 +44,11 @@ def allocate_late_student(
             raise AllocationError(f'Duplicate student email: {email}.')
         if student.pk is not None and member.pk == student.pk:
             raise AllocationError('this user appears more than once in the allocation')
+
+    if options.rule_config is not None:
+        gender_counts = count_genders(chain(chain.from_iterable(rosters), (student,)))
+        rosters = _place_with_minimum_moves(rosters, student, options, gender_counts)
+        return build_allocation_result(rosters, options, gender_counts, False)
 
     gender_counts = None
     if options.gender_mode != 'ignore':
@@ -80,6 +82,139 @@ def allocate_late_student(
     else:
         search_limited = _form_new_team(rosters, student, options, cost, satisfies_hard_rules, affected_team)
     return build_allocation_result(rosters, options, gender_counts, search_limited)
+
+
+def _place_with_minimum_moves(rosters, student, options, gender_counts):
+    # keep existing team indices and represent closed teams as empty rosters
+    satisfies = partial(
+        team_satisfies_hard_rules, options=options, cohort_gender_counts=gender_counts,
+    )
+    existing_count = len(rosters)
+    invalid = {index for index, team in enumerate(rosters) if team and not satisfies(team)}
+    for index, team in enumerate(rosters):
+        if (not invalid or invalid == {index}) and satisfies([*team, student]):
+            team.append(student)
+            return rosters
+
+    minimum = options.min_team_size
+    maximum = options.max_team_size
+    cohort_size = sum(map(len, rosters)) + 1
+    min_team_count = (cohort_size + maximum - 1) // maximum
+    max_team_count = cohort_size // minimum
+    min_new_teams = max(0, min_team_count - existing_count)
+    checks = 0
+
+    def check_budget():
+        nonlocal checks
+        if checks >= MAX_CONFIGURED_MOVE_CHECKS:
+            raise AllocationError('The late allocation search limit was reached before finding a valid placement.')
+        checks += 1
+
+    def seats_needed(team):
+        # use a lower bound when a hard rule may need more than one additional student
+        return max(minimum - len(team), int(not satisfies(team)))
+
+    def assign(teams, gaps, pending, seats_required):
+        if not pending:
+            return seats_required == 0
+
+        origin, member = pending[0]
+        for index, team in enumerate(teams):
+            gap = gaps[index]
+            if index == origin or len(team) == maximum or (gap == 0 and seats_required == len(pending)):
+                continue
+            first_empty_new_team = index >= existing_count and not team
+            check_budget()
+            team.append(member)
+            if satisfies(team, complete=False):
+                updated_gap = seats_needed(team)
+                updated_total = seats_required - gap + updated_gap
+                if len(team) + updated_gap <= maximum and updated_total < len(pending):
+                    gaps[index] = updated_gap
+                    if assign(teams, gaps, pending[1:], updated_total):
+                        return True
+                    gaps[index] = gap
+            team.pop()
+            if first_empty_new_team:
+                # unused new teams are interchangeable
+                break
+
+        return False
+
+    if min_team_count <= max_team_count:
+        standing_sizes = [len(team) for team in rosters if team]
+        required_closures = max(0, len(standing_sizes) - max_team_count)
+        overflow = sum(max(0, size - maximum) for size in standing_sizes)
+        closure_moves = sum(sorted(min(size, maximum) for size in standing_sizes)[:required_closures])
+        min_moves = max(overflow + closure_moves, minimum * min_new_teams - 1, 0)
+        positions = [
+            sorted(range(len(team)), key=lambda position: normalized_email(team[position]))
+            for team in rosters
+        ]
+        if required_closures:
+            # try emptying smaller teams first when there are too many existing teams
+            movable = [
+                (index, position)
+                for index in sorted(range(existing_count), key=lambda index: len(rosters[index]))
+                for position in positions[index]
+            ]
+        else:
+            # try members from different teams early when filling a new team
+            movable = [
+                (index, ordered[rank])
+                for rank in range(max(map(len, rosters), default=0))
+                for index, ordered in enumerate(positions) if rank < len(ordered)
+            ]
+        compatible_donors = []
+        if min_new_teams:
+            other_donors = []
+            for index, position in movable:
+                member = rosters[index][position]
+                pool = compatible_donors if satisfies([student, member], complete=False) else other_donors
+                pool.append((index, position))
+            movable = compatible_donors + other_donors
+
+        original_gaps = [seats_needed(team) if index in invalid else 0 for index, team in enumerate(rosters)]
+        # every assignment of a fixed move count keeps all other members in their original teams
+        for move_count in range(min_moves, cohort_size):
+            donors = movable
+            if min_new_teams == 1 and move_count + 1 == minimum:
+                # every pending student must join the same new team at this move count
+                donors = compatible_donors
+            for moved in combinations(donors, move_count):
+                check_budget()
+                moved_set = set(moved)
+                touched = {index for index, _ in moved}
+                teams = [
+                    [member for position, member in enumerate(team) if (index, position) not in moved_set]
+                    if index in touched else team.copy()
+                    for index, team in enumerate(rosters)
+                ]
+                active_count = sum(map(bool, teams))
+                changed_or_invalid = invalid | touched
+                if active_count > max_team_count or any(
+                    not satisfies(teams[index], complete=False) for index in changed_or_invalid
+                ):
+                    continue
+                gaps = original_gaps.copy()
+                for index in touched:
+                    gaps[index] = seats_needed(teams[index]) if teams[index] else 0
+                if any(len(teams[index]) + gaps[index] > maximum for index in changed_or_invalid):
+                    continue
+                required = sum(gaps)
+                pending = [(None, student), *((index, rosters[index][position]) for index, position in moved)]
+                possible_new_teams = min(
+                    max_team_count - active_count, (len(pending) - required) // minimum,
+                )
+                for count in range(min_new_teams, possible_new_teams + 1):
+                    candidate = [*teams, *([] for _ in range(count))]
+                    candidate_gaps = [*gaps, *([minimum] * count)]
+                    if assign(candidate, candidate_gaps, pending, required + minimum * count):
+                        return candidate
+
+    raise AllocationError(
+        f'Cannot place this student in teams of {minimum} to {maximum} under the current policies.'
+    )
 
 
 def _form_new_team(rosters, student, options, cost, satisfies_hard_rules, affected_team):
