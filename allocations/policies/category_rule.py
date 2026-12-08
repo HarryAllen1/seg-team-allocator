@@ -81,7 +81,7 @@ class CategoryRulePolicy(Policy):
         return self.check_values(team_name, disclosed_values(students, self.attribute), self.min_categories)
 
     def check_values(self, team_name, values, required):
-        counts = Counter(values)       
+        counts = Counter(values)
         distinct = len(counts)
         label = self.label.lower()
 

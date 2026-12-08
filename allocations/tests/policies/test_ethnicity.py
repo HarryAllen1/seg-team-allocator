@@ -141,3 +141,16 @@ class EthnicityDiversityPolicyTest(TestCase):
         })
         self.assertFalse(result.is_hard)
         self.assertEqual(result.policy_name, "Ethnicity diversity")
+
+
+class EthnicityMissingAnswersTest(TestCase):
+
+    def test_team_where_nobody_disclosed_is_unchecked(self):
+        allocation = {
+            "Team 1": [{"ethnicity": 0}, {"ethnicity": 0}],
+            "Team 2": [{"ethnicity": 1}, {"ethnicity": 2}],
+        }
+        result = EthnicityDiversityPolicy().evaluate(allocation)
+
+        self.assertTrue(result.is_satisfied)
+        self.assertEqual([entry.team_name for entry in result.unchecked], ["Team 1"])

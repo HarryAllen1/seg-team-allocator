@@ -11,6 +11,7 @@ def as_decimal(number):
     """
     return Decimal(str(number))
 
+
 def known_scores(students):
     """Return the c-scores of the students who have one."""
     return [s["c_score"] for s in students if s.get("c_score") is not None]
@@ -31,9 +32,10 @@ class AttainmentSpreadPolicy(Policy):
         result = super().evaluate(allocation)
         for team_name, students in allocation.items():
             if len(known_scores(students)) < 2:
-                result.notes.append(
+                result.note_unchecked(
+                    team_name,
                     f"{team_name}: fewer than two students have a c-score, "
-                    f"so the spread could not be checked."
+                    f"so the spread could not be checked.",
                 )
         return result
 
@@ -67,9 +69,10 @@ class AttainmentBandsPolicy(Policy):
         result = super().evaluate(allocation)
         for team_name, students in allocation.items():
             if not known_scores(students):
-                result.notes.append(
+                result.note_unchecked(
+                    team_name,
                     f"{team_name}: no students have a c-score, "
-                    f"so the mark bands could not be checked."
+                    f"so the mark bands could not be checked.",
                 )
 
         return result

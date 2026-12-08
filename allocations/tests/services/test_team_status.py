@@ -2,7 +2,9 @@ from django.test import TestCase
 
 from allocations.models import ProjectTeam
 from allocations.policies.adapters import STUDENT_FIELDS
+from allocations.policies.rule_config import policies_for_rules
 from allocations.services.allocation_settings import AllocationSettings
+from allocations.services.project_rules import default_rule_config
 from allocations.services.team_status import (
     check_adding,
     current_allocation,
@@ -62,6 +64,29 @@ class TeamStatusesTestCase(TestCase):
         status = team_statuses(project_teams(), POLICIES)[0]
         self.assertEqual(status.hard_problems, ['alpha has 6 students; teams must have no more than 5.'])
         self.assertEqual(status.soft_problems, [])
+
+
+class UncheckedTeamTestCase(TestCase):
+
+    def setUp(self):
+        self.team = create_team('alpha', 4)
+        self.team.members.update(ethnicity=0)
+
+    def test_team_with_no_ethnicity_answers_is_not_fully_checked(self):
+        status = team_statuses(project_teams(), POLICIES)[0]
+        self.assertEqual(status.state, 'unchecked')
+        self.assertEqual(status.label, 'Not fully checked')
+        self.assertIn('could not be fully checked', status.problems[0])
+
+    def test_projects_with_and_without_saved_rules_agree(self):
+        for policies in [POLICIES, policies_for_rules(default_rule_config())]:
+            with self.subTest(saved_rules=policies is not POLICIES):
+                self.assertEqual(team_statuses(project_teams(), policies)[0].state, 'unchecked')
+
+    def test_a_broken_rule_still_comes_first(self):
+        create_team('beta', 1)
+        states = {status.team.name: status.state for status in team_statuses(project_teams(), POLICIES)}
+        self.assertEqual(states['beta'], 'invalid')
 
 
 class CheckAddingTestCase(TestCase):

@@ -8,6 +8,7 @@ from django.contrib.messages import get_messages
 from django.test import TestCase
 from django.urls import reverse
 
+from allocations.choices import Workload
 from allocations.models import Project, ProjectTeam
 from allocations.services.project_rules import default_rule_config
 from allocations.services.team_names import team_names
@@ -644,6 +645,9 @@ class ProjectAssignTeamsMessagesTest(TestCase):
     def setUp(self):
         self.creator = create_staff()
         self.members = [create_user(f'member{index}') for index in range(4)]
+        for member, workload in zip(self.members, [Workload.REDUCED, Workload.MEET, Workload.EXCEED, Workload.MEET]):
+            member.workload = workload  # different answers, so the soft workload rule is not met
+            member.save()
         self.project = Project.objects.create(
             name='Research project', created_by=self.creator, allocation_rules=default_rule_config(),
         )
@@ -713,7 +717,7 @@ class ProjectAssignTeamsMessagesTest(TestCase):
         self.assertIn((messages.WARNING, 'The allocator reached its search limit.'), notes)
 
     def test_clean_run_reports_no_warnings(self):
-        self.project.allocation_rules['rules']['ethnicity']['mode'] = 'ignore'
+        self.project.allocation_rules['rules']['workload']['mode'] = 'ignore'
         self.project.save()
         evaluation = SimpleNamespace(is_valid=True)
 
