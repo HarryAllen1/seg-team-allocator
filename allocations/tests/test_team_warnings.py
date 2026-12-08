@@ -1,4 +1,3 @@
-from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -7,11 +6,10 @@ from django.urls import reverse
 
 from allocations.choices import Ethnicity, Gender, Workload
 from allocations.models import Project, ProjectTeam
-from allocations.policies.attainment import AttainmentSpreadPolicy
-from allocations.policies.team_size import TeamSizePolicy
 from allocations.services import team_warnings
 from allocations.services.allocation_runner import AllocationRun
-from allocations.services.allocation_settings import AllocationSettings
+from allocations.services.project_results import project_team_statuses
+from allocations.services.project_rules import default_rule_config
 from allocations.services.team_warnings import (
     TeamWarning,
     WarningGroup,
@@ -23,8 +21,16 @@ from allocations.tests.helpers import create_staff, create_user, messages_in
 DIFFERENT_ETHNICITIES = [Ethnicity.ASIAN, Ethnicity.BLACK, Ethnicity.MIXED, Ethnicity.WHITE]
 
 
+def saved_rules(**modes):
+    """The default saved settings, with some rules changed: saved_rules(gender={'mode': 'hard'})."""
+    config = default_rule_config()
+    for key, changes in modes.items():
+        config['rules'][key].update(changes)
+    return config
+
+
 def fake_result(name, is_hard, **violations):
-    """A policy result that says: the team called <key> broke the rule with these messages."""
+    """A policy result that says: the team called <key> broke the policy with these messages."""
     return SimpleNamespace(
         policy_name=name,
         is_hard=is_hard,
@@ -41,11 +47,7 @@ def fake_evaluation(*results):
 
 
 class TeamWarningsTestCase(TestCase):
-    """Three teams of four students, who follow every rule until a test changes them.
-
-    Every team has a valid size and four different ethnicities, so no rule has anything to say and the tests
-    only see the rule they are about.
-    """
+    """Three teams of four students, so the team size policy has nothing to say until a test changes that."""
 
     def setUp(self):
         self.creator = create_staff()
@@ -63,37 +65,39 @@ class TeamWarningsTestCase(TestCase):
                 setattr(student, name, value[number] if isinstance(value, list) else value)
             student.save()
 
-    def groups(self, settings=None):
-        return warning_groups(self.project.teams.order_by('pk'), settings)
-
-    def found(self, settings=None):
+    def found(self, rules):
         """[(rule, is hard, [team names])] for every group."""
-        return [(g.name, g.is_hard, [t.team_name for t in g.teams]) for g in self.groups(settings)]
+        return [(g.name, g.is_hard, [t.team_name for t in g.teams]) for g in self.groups(rules)]
 
-    def messages_of(self, rule, settings=None):
-        group = next(g for g in self.groups(settings) if g.name == rule)
+    def messages_of(self, rules, name):
+        group = next(g for g in self.groups(rules) if g.name == name)
         return {t.team_name: t.messages for t in group.teams}
 
+    def groups(self, rules=None):
+        return warning_groups(self.project.teams.order_by('pk'), rules)
 
-class TeamsThatFollowTheRulesTests(TeamWarningsTestCase):
-    def test_teams_that_follow_every_rule_have_no_warnings(self):
-        self.assertEqual(self.found(), [])
+    def groups_for(self, *results, rules=None):
+        with patch.object(team_warnings, 'evaluate_policies', return_value=fake_evaluation(*results)):
+            return self.groups(rules)
+
+
+class WarningGroupsTests(TeamWarningsTestCase):
+    def test_teams_that_follow_every_policy_have_no_warnings(self):
+        self.assertEqual(self.groups(), [])
 
     def test_no_warnings_without_teams(self):
         self.assertEqual(warning_groups(ProjectTeam.objects.none()), [])
 
+    def test_a_team_of_the_wrong_size_is_a_hard_group(self):
+        self.teams[1].members.remove(self.teams[1].members.first())
+        groups = self.groups()
+        found = [(g.name, g.is_hard, [t.team_name for t in g.teams]) for g in groups]
+        self.assertEqual(found, [('Team size', True, ['Team 2'])])
 
-class PolicyWarningsTests(TeamWarningsTestCase):
-    """The policies the allocator's rules do not cover, such as team size, are shown under their own names."""
-
-    def groups_for(self, *results):
-        with patch.object(team_warnings, 'evaluate_policies', return_value=fake_evaluation(*results)):
-            return self.groups()
-
-    def test_each_rule_that_is_broken_is_a_group_with_its_teams(self):
+    def test_each_policy_that_is_broken_is_a_group_with_its_teams(self):
         groups = self.groups_for(
             fake_result('Team size', True, **{'Team 2': ['Too big.'], 'Team 1': ['Too small.']}),
-            fake_result('A future rule', False, **{'Team 3': ['Not met.']}),
+            fake_result('A future policy', False, **{'Team 3': ['Not met.']}),
         )
         size, future = groups
         self.assertEqual((size.name, size.is_hard), ('Team size', True))
@@ -102,117 +106,123 @@ class PolicyWarningsTests(TeamWarningsTestCase):
         self.assertEqual(size.teams[0].messages, ('Too small.',))
         self.assertEqual([(t.team_name, t.messages) for t in future.teams], [('Team 3', ('Not met.',))])
 
-    def test_a_team_that_breaks_a_rule_in_two_ways_is_listed_once_with_both_messages(self):
+    def test_a_team_that_breaks_a_policy_in_two_ways_is_listed_once_with_both_messages(self):
         groups = self.groups_for(fake_result('Team size', True, **{'Team 1': ['Too small.', 'Needs 4.']}))
         self.assertEqual(groups[0].teams[0].messages, ('Too small.', 'Needs 4.'))
 
-    def test_hard_rules_come_before_soft_rules(self):
-        self.change(self.teams[0], committed=[True, True, False, False])  # a hard commitment problem
-        groups = self.groups_for(fake_result('A soft rule', False, **{'Team 2': ['x']}))
-        self.assertEqual([(g.name, g.is_hard) for g in groups], [('Commitment', True), ('A soft rule', False)])
+    def test_hard_policies_come_before_soft_policies(self):
+        groups = self.groups_for(
+            fake_result('A soft policy', False, **{'Team 1': ['x']}),
+            fake_result('A hard policy', True, **{'Team 2': ['y']}),
+        )
+        self.assertEqual([(g.name, g.is_hard) for g in groups], [('A hard policy', True), ('A soft policy', False)])
 
-    def test_rules_nobody_breaks_are_left_out(self):
+    def test_policies_nobody_breaks_are_left_out(self):
         self.assertEqual(self.groups_for(fake_result('Team size', True)), [])
 
-    def test_the_total_counts_each_team_and_rule_once(self):
+    def test_the_total_counts_each_team_and_policy_once(self):
         groups = self.groups_for(
             fake_result('Team size', True, **{'Team 1': ['a', 'b'], 'Team 2': ['c']}),
-            fake_result('A future rule', False, **{'Team 1': ['d']}),
+            fake_result('A future policy', False, **{'Team 1': ['d']}),
         )
         self.assertEqual(warning_total(groups), 3)
 
-    def test_only_the_policies_the_allocator_rules_do_not_cover_are_evaluated(self):
+    def test_the_teams_are_checked_against_the_same_policies_as_the_team_cards(self):
         seen = []
 
         def evaluate(policies, allocation):
-            seen.append(list(policies))
+            seen.append(policies)
             return fake_evaluation()
 
         with patch.object(team_warnings, 'evaluate_policies', side_effect=evaluate):
-            self.groups(AllocationSettings(use_c_score=True))
-        self.assertEqual(len(seen), 1)
-        self.assertEqual({type(policy) for policy in seen[0]}, {TeamSizePolicy})
+            self.groups()
+        self.assertIs(seen[0], team_warnings.POLICIES)
 
 
-class AllocatorRulesTests(TeamWarningsTestCase):
-    def test_c_score_spread_is_only_checked_when_the_c_score_is_used(self):
-        self.change(self.teams[0], c_score=[60, 61, 62, 95])
-        self.assertEqual(self.found(), [])  # the defaults do not use the c-score
-        settings = AllocationSettings(use_c_score=True)
-        self.assertEqual(self.found(settings), [('C-score spread', False, ['Team 1'])])
+class SavedRulesTests(TeamWarningsTestCase):
+    """A project with saved allocation settings is checked against those settings."""
+
+    def test_teams_that_follow_the_saved_rules_have_no_warnings(self):
+        self.assertEqual(self.found(default_rule_config()), [])
+
+    def test_a_team_outside_the_saved_team_size_is_a_hard_group(self):
+        rules = default_rule_config()
+        rules['min_team_size'] = 5
+        rules['max_team_size'] = 5
+        self.assertEqual(self.found(rules), [('Team size', True, ['Team 1', 'Team 2', 'Team 3'])])
+        self.assertEqual(self.messages_of(rules, 'Team size')['Team 1'], ('Has 4 students, needs 5 to 5.',))
+
+    def test_a_hard_rule_that_is_broken_is_a_hard_group(self):
+        self.change(self.teams[0], committed=[True, True, False, False])
+        rules = default_rule_config()  # commitment is hard by default
+        self.assertEqual(self.found(rules), [('Commitment similarity', True, ['Team 1'])])
         self.assertEqual(
-            self.messages_of('C-score spread', settings)['Team 1'], ('C-score spread 35.00 exceeds the target 10.',)
+            self.messages_of(rules, 'Commitment similarity')['Team 1'],
+            ('2 different commitment categories, at most 1 wanted.',),
         )
 
-    def test_a_spread_within_the_target_and_students_without_a_score_are_fine(self):
-        self.change(self.teams[0], c_score=[60, 65, 70, None])
-        self.assertEqual(self.found(AllocationSettings(use_c_score=True)), [])
+    def test_a_soft_rule_that_is_not_met_is_a_soft_group(self):
+        self.change(self.teams[1], ethnicity=Ethnicity.NOT_PROVIDED)
+        rules = default_rule_config()
+        self.assertEqual(self.found(rules), [('Ethnicity diversity', False, ['Team 2'])])
+        self.assertEqual(
+            self.messages_of(rules, 'Ethnicity diversity')['Team 2'],
+            ('0 different ethnicity categories disclosed, at least 2 wanted.',),
+        )
 
-    def test_a_student_with_no_one_of_the_same_gender_is_flagged(self):
+    def test_a_rule_that_is_ignored_is_not_checked(self):
+        self.change(self.teams[0], workload=[Workload.REDUCED, Workload.MEET, Workload.EXCEED, Workload.MEET])
+        self.assertEqual(self.found(saved_rules(workload={'mode': 'ignore'})), [])
+        self.assertEqual(
+            self.found(saved_rules(workload={'mode': 'soft'})), [('Workload similarity', False, ['Team 1'])]
+        )
+
+    def test_the_limits_saved_with_a_rule_are_used(self):
+        self.change(self.teams[2], ethnicity=[Ethnicity.ASIAN, Ethnicity.ASIAN, Ethnicity.ASIAN, Ethnicity.WHITE])
+        rules = saved_rules(ethnicity={'mode': 'hard', 'max_per_category': 2})
+        self.assertEqual(self.found(rules), [('Ethnicity diversity', True, ['Team 3'])])
+        self.assertEqual(
+            self.messages_of(rules, 'Ethnicity diversity')['Team 3'],
+            ('3 students share the same ethnicity category, at most 2 allowed.',),
+        )
+
+    def test_gender_pairing_names_the_student_without_a_partner(self):
         self.change(self.teams[0], gender=[Gender.WOMAN, Gender.MAN, Gender.MAN, Gender.MAN])
         self.change(self.teams[1], gender=[Gender.WOMAN, Gender.WOMAN, Gender.MAN, Gender.MAN])
-        self.assertEqual(self.found(), [('Gender', False, ['Team 1'])])
+        rules = default_rule_config()  # gender pairing is soft by default
+        self.assertEqual(self.found(rules), [('Gender pairing', False, ['Team 1'])])
         woman = self.teams[0].members.order_by('pk').first().email
-        self.assertEqual(self.messages_of('Gender')['Team 1'], (f'Gender preference is not met for {woman}.',))
+        expected = (f'Gender pairing is not met for {woman}.',)
+        self.assertEqual(self.messages_of(rules, 'Gender pairing')['Team 1'], expected)
 
-    def test_a_team_that_mixes_committed_and_uncommitted_students_is_a_hard_problem(self):
-        self.change(self.teams[0], committed=[True, True, False, False])
-        self.assertEqual(self.found(), [('Commitment', True, ['Team 1'])])
-        self.assertEqual(self.messages_of('Commitment')['Team 1'], ('Commitment answers are different.',))
-
-    def test_the_commitment_rule_follows_the_commitment_mode(self):
-        self.change(self.teams[0], committed=[True, True, False, False])
-        for mode, expected in (('soft', [('Commitment', False, ['Team 1'])]), ('ignore', [])):
-            with self.subTest(mode=mode):
-                self.assertEqual(self.found(AllocationSettings(commitment_mode=mode)), expected)
-
-    def test_students_with_different_workload_answers_are_a_soft_problem(self):
-        self.change(self.teams[0], workload=[Workload.REDUCED, Workload.MEET, Workload.MEET, Workload.EXCEED])
-        self.assertEqual(self.found(), [('Workload', False, ['Team 1'])])
-        # pairs that differ: reduced-meet x2, reduced-exceed, meet-exceed x2 (the meet-meet pair is the same)
-        self.assertEqual(
-            self.messages_of('Workload')['Team 1'], ('Workload answers are different in 5 student pair(s).',)
-        )
-
-    def test_students_who_gave_no_workload_answer_are_ignored(self):
-        answers = [Workload.MEET, Workload.NOT_PROVIDED, Workload.NOT_PROVIDED, Workload.MEET]
-        self.change(self.teams[0], workload=answers)
-        self.assertEqual(self.found(), [])
-
-    def test_the_workload_rule_is_off_when_workload_is_not_used(self):
-        self.change(self.teams[0], workload=[Workload.REDUCED, Workload.EXCEED, Workload.MEET, Workload.MEET])
-        self.assertEqual(self.found(AllocationSettings(use_workload=False)), [])
-
-    def test_a_team_with_fewer_than_two_disclosed_ethnicities_is_flagged(self):
-        self.change(self.teams[1], ethnicity=Ethnicity.NOT_PROVIDED)
-        self.assertEqual(self.found(), [('Ethnicity', False, ['Team 2'])])
-        self.assertEqual(
-            self.messages_of('Ethnicity')['Team 2'], ('Fewer than two different ethnicities were disclosed.',)
-        )
-
-    def test_students_who_share_an_ethnicity_category_are_flagged_as_pairs(self):
-        self.change(self.teams[2], ethnicity=[Ethnicity.ASIAN, Ethnicity.ASIAN, Ethnicity.BLACK, Ethnicity.WHITE])
-        self.assertEqual(self.messages_of('Ethnicity')['Team 3'], ('1 student pair(s) share an ethnicity category.',))
-
-    def test_the_ethnicity_rule_is_off_when_ethnicity_is_not_used(self):
-        self.change(self.teams[1], ethnicity=Ethnicity.NOT_PROVIDED)
-        self.assertEqual(self.found(AllocationSettings(use_ethnicity=False)), [])
-
-    def test_a_team_that_breaks_several_rules_is_listed_under_each(self):
-        self.change(self.teams[0], committed=[True, False, True, True], workload=[1, 2, 2, 2])
-        self.assertEqual({name for name, _, _ in self.found()}, {'Commitment', 'Workload'})
-
-    def test_the_c_score_message_is_worded_like_the_allocators_own_warning(self):
-        # The allocator says 'Team 1: C-score spread 35.00 exceeds the target 10.'; the box has the same text.
+    def test_the_c_score_spread_limit_is_used_when_the_aim_is_similarity(self):
         self.change(self.teams[0], c_score=[60, 61, 62, 95])
-        spread = Decimal(95) - Decimal(60)
-        message = self.messages_of('C-score spread', AllocationSettings(use_c_score=True))['Team 1'][0]
-        self.assertEqual(message, f'C-score spread {spread:.2f} exceeds the target 10.')
+        self.assertEqual(self.found(default_rule_config()), [])  # c-score is ignored by default
+        rules = saved_rules(c_score={'mode': 'hard', 'aim': 'similarity', 'max_spread': 10})
+        self.assertEqual(self.found(rules), [('C-score similarity', True, ['Team 1'])])
+        self.assertEqual(
+            self.messages_of(rules, 'C-score similarity')['Team 1'], ('C-score spread 35 exceeds 10 points.',)
+        )
 
-    def test_the_policies_that_are_run_still_follow_the_settings(self):
-        # A hard rule from a policy is hard, whatever the allocator rules say.
-        policy_classes = {type(policy) for policy in AllocationSettings(use_c_score=True).to_policies()}
-        self.assertIn(AttainmentSpreadPolicy, policy_classes)
+    def test_c_score_bands_name_each_band_that_has_no_mark(self):
+        self.change(self.teams[0], c_score=[60, 61, 62, 45])
+        rules = saved_rules(c_score={'mode': 'hard', 'aim': 'diversity'})
+        self.assertEqual(self.found(rules), [('C-score diversity', True, ['Team 1', 'Team 2', 'Team 3'])])
+        self.assertEqual(
+            self.messages_of(rules, 'C-score diversity')['Team 1'],
+            ('No known mark in the 0 to 39.99 band.', 'No known mark in the 70 to 100 band.'),
+        )
+
+    def test_hard_groups_come_before_soft_groups(self):
+        self.change(self.teams[0], committed=[True, False, True, True], ethnicity=Ethnicity.NOT_PROVIDED)
+        self.assertEqual(
+            [(name, hard) for name, hard, _ in self.found(default_rule_config())],
+            [('Commitment similarity', True), ('Ethnicity diversity', False)],
+        )
+
+    def test_a_team_without_students_only_breaks_the_team_size(self):
+        self.teams[0].members.clear()
+        self.assertEqual(self.found(default_rule_config()), [('Team size', True, ['Team 1'])])
 
 
 class WarningsOnTheProjectPageTests(TeamWarningsTestCase):
@@ -221,20 +231,22 @@ class WarningsOnTheProjectPageTests(TeamWarningsTestCase):
         self.url = reverse('project_detail', args=[self.project.pk])
         self.client.force_login(self.creator)
 
-    def test_the_creator_sees_a_collapsed_warnings_box_with_a_group_for_each_rule(self):
-        self.change(self.teams[0], committed=[True, True, False, False], workload=[1, 2, 3, 3])
+    def test_the_creator_sees_a_collapsed_warnings_box_with_a_group_for_each_policy(self):
+        self.teams[0].members.remove(self.teams[0].members.first())
         response = self.client.get(self.url)
-        self.assertContains(response, 'Warnings (2)')
-        self.assertContains(response, 'Commitment')
+        self.assertContains(response, 'Warnings (1)')
+        self.assertContains(response, 'Team size')
         self.assertContains(response, 'Hard rule')
-        self.assertContains(response, 'Team 1: Workload answers are different in 5 student pair(s).')
+        self.assertContains(response, 'Team 1: Has 3 students, needs 4 to 5.')
         self.assertNotContains(response, '<details open')
 
     def test_no_warnings_box_when_nothing_is_wrong(self):
-        self.assertNotContains(self.client.get(self.url), 'Warnings (')
+        response = self.client.get(self.url)
+        self.assertNotContains(response, 'Warnings (')
+        self.assertNotContains(response, 'saved allocation settings')
 
     def test_a_student_member_does_not_see_the_warnings(self):
-        self.change(self.teams[0], committed=[True, True, False, False])
+        self.teams[0].members.remove(self.teams[0].members.first())
         member = self.teams[0].members.first()
         self.project.members.add(member)
         self.client.force_login(member)
@@ -245,7 +257,6 @@ class WarningsOnTheProjectPageTests(TeamWarningsTestCase):
 
     def test_the_groups_are_rendered_from_the_service(self):
         groups = [
-            WarningGroup('Ethnicity', False, ()),
             WarningGroup('Ethnicity', False, (TeamWarning('Team 2', ('Only one ethnicity.',)),)),
         ]
         with patch('allocations.views.project_views.warning_groups', return_value=groups):
@@ -255,19 +266,22 @@ class WarningsOnTheProjectPageTests(TeamWarningsTestCase):
         self.assertContains(response, 'Team 2: Only one ethnicity.')
         self.assertContains(response, '1 team')
 
-    def test_the_project_page_uses_the_settings_of_the_allocation(self):
-        self.change(self.teams[0], c_score=[60, 61, 62, 95])
-        self.assertNotContains(self.client.get(self.url), 'C-score spread')
-        settings = AllocationSettings(use_c_score=True)
-        with patch('allocations.views.project_views.AllocationSettings', return_value=settings):
-            response = self.client.get(self.url)
-        self.assertContains(response, 'Team 1: C-score spread 35.00 exceeds the target 10.')
+    def test_a_project_with_saved_settings_shows_the_warnings_of_those_settings(self):
+        self.change(self.teams[0], committed=[True, True, False, False])
+        self.project.allocation_rules = default_rule_config()
+        self.project.save()
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Warnings (1)')
+        self.assertContains(response, 'Commitment similarity')
+        self.assertContains(response, 'Team 1: 2 different commitment categories, at most 1 wanted.')
 
 
 class AssignTeamsMessageTests(TeamWarningsTestCase):
-    def assign(self, groups):
+    def assign(self, groups, rules=None):
         students = [create_user(f'member{n}') for n in range(4)]
         self.project.members.add(*students)
+        self.project.allocation_rules = rules
+        self.project.save()
         run = AllocationRun(
             allocation={'Team 1': [{'email': s.email} for s in students]},
             evaluation=SimpleNamespace(is_valid=True),
@@ -275,22 +289,67 @@ class AssignTeamsMessageTests(TeamWarningsTestCase):
         )
         self.client.force_login(self.creator)
         with (
-            patch('allocations.views.project_views.run_allocation', return_value=run),
-            patch('allocations.views.project_views.warning_groups', return_value=groups),
+            patch('allocations.views.project_views.run_project_allocation', return_value=run),
+            patch('allocations.views.project_views.warning_groups', return_value=groups) as checker,
         ):
-            return self.client.post(reverse('project_assign_teams', args=[self.project.pk]), follow=True)
+            response = self.client.post(reverse('project_assign_teams', args=[self.project.pk]), follow=True)
+        return response, checker
 
     def test_the_warnings_are_summarised_in_one_message_pointing_to_the_box(self):
         groups = [
             WarningGroup('Team size', True, (TeamWarning('Team 1', ('Too small.',)),)),
-            WarningGroup('Workload', False, (TeamWarning('Team 1', ('x',)), TeamWarning('Team 2', ('y',)))),
+            WarningGroup('Gender', False, (TeamWarning('Team 1', ('x',)), TeamWarning('Team 2', ('y',)))),
         ]
-        messages = messages_in(self.assign(groups))
+        response, _ = self.assign(groups)
+        messages = messages_in(response)
         self.assertIn('The teams have 3 warning(s) across 2 rule(s). Open Warnings on this page to see them.', messages)
-        self.assertFalse(any('soft rule issue' in m or 'commitment answers' in m for m in messages))
+        self.assertFalse(any('soft rule issue' in m for m in messages))
 
-    def test_no_warning_message_when_the_teams_follow_every_rule(self):
-        messages = messages_in(self.assign([]))
-        # setUp made three teams, so this is a regeneration
-        self.assertIn('Teams have been regenerated for this project.', messages)
-        self.assertFalse(any('warning' in m for m in messages))
+    def test_the_allocators_own_warnings_are_still_shown(self):
+        response, _ = self.assign([])
+        self.assertTrue(any('commitment answers are different' in m for m in messages_in(response)))
+
+    def test_no_summary_message_when_the_teams_follow_every_policy(self):
+        response, _ = self.assign([])
+        self.assertFalse(any('Open Warnings' in m for m in messages_in(response)))
+
+    def test_the_new_teams_are_checked_with_the_saved_rules_of_the_project(self):
+        rules = default_rule_config()
+        _, checker = self.assign([], rules=rules)
+        self.assertEqual(checker.call_args.args[1], rules)
+
+
+class SavedRulesTeamCardsTests(TeamWarningsTestCase):
+    """The team cards of a project with saved settings use the same checks as the Warnings box."""
+
+    def statuses(self, rules):
+        return {s.team.name: s for s in project_team_statuses(self.project.teams.order_by('pk'), rules)}
+
+    def test_cards_follow_the_saved_rules(self):
+        self.change(self.teams[0], committed=[True, True, False, False])
+        self.change(self.teams[1], ethnicity=Ethnicity.NOT_PROVIDED)
+        statuses = self.statuses(default_rule_config())
+        self.assertEqual(statuses['Team 1'].state, 'invalid')
+        self.assertEqual(statuses['Team 1'].label, 'Breaks a hard rule')
+        self.assertEqual(statuses['Team 1'].hard_problems, ['2 different commitment categories, at most 1 wanted.'])
+        self.assertEqual(statuses['Team 2'].state, 'warning')
+        self.assertEqual(statuses['Team 3'].state, 'valid')
+        self.assertEqual(statuses['Team 3'].label, 'Follows all rules')
+
+    def test_cards_keep_the_order_the_teams_were_made(self):
+        statuses = self.statuses(default_rule_config())
+        self.assertEqual(list(statuses), ['Team 1', 'Team 2', 'Team 3'])
+
+    def test_projects_without_saved_settings_still_use_the_policies(self):
+        self.teams[0].members.remove(self.teams[0].members.first())
+        self.assertEqual(self.statuses(None)['Team 1'].state, 'invalid')
+
+    def test_the_project_page_shows_the_card_colour_and_label(self):
+        self.change(self.teams[0], committed=[True, True, False, False])
+        self.project.allocation_rules = default_rule_config()
+        self.project.save()
+        self.client.force_login(self.creator)
+        response = self.client.get(reverse('project_detail', args=[self.project.pk]))
+        self.assertContains(response, 'card bg-danger ')
+        self.assertContains(response, 'Breaks a hard rule')
+        self.assertContains(response, 'Follows all rules')

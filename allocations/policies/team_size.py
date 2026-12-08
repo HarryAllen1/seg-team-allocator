@@ -14,11 +14,11 @@ class TeamSizePolicy(Policy):
     def check_team(self, team_name, students):
         size = len(students)
         if size < self.min_size:
-                difference = self.min_size - size
-                return Violation(team_name, f"{team_name} has {size} students; Teams must have at least {self.min_size}", difference)
-        elif size > self.max_size:
-                difference = size - self.max_size
-                return Violation(team_name, f"{team_name} has {size} students; Teams must have no more than {self.max_size}", difference)
+            difference = self.min_size - size
+            return Violation(team_name, f"Has {size} students, needs {self.min_size} to {self.max_size}.", difference)
+        if size > self.max_size:
+            difference = size - self.max_size
+            return Violation(team_name, f"Has {size} students; teams must have no more than {self.max_size}.", difference)
         return None
 
     def is_feasible(self, student_count):

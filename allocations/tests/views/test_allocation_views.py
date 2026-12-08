@@ -98,7 +98,7 @@ class AllocationsPageTestCase(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, 'card bg-danger ', count=1)
         self.assertContains(response, 'Breaks a hard rule')
-        self.assertContains(response, 'alpha has 6 students; Teams must have no more than 5')
+        self.assertContains(response, 'Has 6 students; teams must have no more than 5.')
 
     def test_team_that_is_too_small_is_red(self):
         self.create_team('alpha', 3)
@@ -119,7 +119,7 @@ class AllocationsPageTestCase(TestCase):
         self.assertContains(response, 'card bg-success ', count=1)
         self.assertContains(response, 'card bg-danger ', count=1)
 
-    def test_configured_projects_show_rosters_without_policy_status_across_pages(self):
+    def test_configured_projects_show_the_status_of_each_team_across_pages(self):
         rules = default_rule_config()
         rules.update(min_team_size=2, max_team_size=2)
         self.project.allocation_rules = rules
@@ -132,10 +132,13 @@ class AllocationsPageTestCase(TestCase):
                 response = self.client.get(url)
                 self.assertContains(response, 'alpha')
                 self.assertContains(response, 'beta')
+                self.assertContains(response, 'card bg-warning ', count=1)
+                self.assertContains(response, 'Soft rule not met')
+                self.assertContains(response, 'card bg-danger ', count=1)
+                self.assertContains(response, 'Breaks a hard rule')
+                self.assertContains(response, 'Has 3 students, needs 2 to 2.')
                 self.assertNotContains(response, 'card bg-success ')
-                self.assertNotContains(response, 'card bg-danger ')
                 self.assertNotContains(response, 'Follows all rules')
-                self.assertNotContains(response, 'Breaks a hard rule')
 
         member = team.members.first()
         response = self.client.get(reverse('user_detail', args=[member.pk]))

@@ -17,13 +17,12 @@ from allocations.services.project_results import (
 )
 from allocations.services.return_to import page_to_return_to
 from allocations.services.team_status import TEAMS_PER_PAGE
+from allocations.services.team_warnings import warning_groups, warning_total
 from allocations.views.project_transactions import (
     ProjectAllocationState,
     project_write,
     retry_project_write,
 )
-from allocations.services.team_status import TEAMS_PER_PAGE, team_statuses
-from allocations.services.team_warnings import warning_groups, warning_total
 
 
 @login_required
@@ -85,10 +84,8 @@ def _project_detail_context(project, user, *, project_form=None, members_form=No
     if is_creator:
         # Keep team creation order across pages.
         checked = project_team_statuses(project.teams.order_by('pk'), project.allocation_rules)
-        # In the order the teams were made, so Team 2 comes before Team 10.
-        checked = team_statuses(project.teams.order_by('pk'))
-        groups = warning_groups(project.teams.order_by('pk'), AllocationSettings())
         statuses = Paginator(checked, TEAMS_PER_PAGE).get_page(pages.get('page'))
+        groups = warning_groups(project.teams.order_by('pk'), project.allocation_rules)
         without_team = project.members.exclude(
             pk__in=project.teams.values('members__pk'),
         ).order_by('first_name', 'last_name', 'id')
@@ -192,11 +189,6 @@ def project_assign_teams(request, project_id, *, notify):
         raise PermissionDenied
     state = ProjectAllocationState(project)
     run = run_project_allocation(state.members, project.allocation_rules)
-    existing_teams = project.teams.exists()
-    members = list(project.members.all())
-
-    settings = AllocationSettings()
-    run = run_allocation(members, settings)
     if not run.succeeded:
         notify(messages.ERROR, f'Teams were not assigned: {run.error}')
         return redirect('project_detail', project_id=project.pk)
@@ -211,25 +203,17 @@ def project_assign_teams(request, project_id, *, notify):
 
     action = 'regenerated' if state.teams else 'assigned'
     notify(messages.SUCCESS, f'Teams have been {action} for this project.')
-    if run.evaluation is not None:
-        if not run.evaluation.is_valid:
-            notify(messages.ERROR, 'The allocation breaks a hard condition. Review the teams before using them.')
-        soft_issues = sum(len(result.violations) for result in run.evaluation.soft_results)
-        if soft_issues:
-            notify(messages.WARNING, f'{soft_issues} soft rule issue(s) could not be fully met.')
-    if run.warnings:
-        notify(messages.WARNING, f'The allocation has {len(run.warnings)} warning(s): {" ".join(run.warnings)}')
-    action = 'regenerated' if existing_teams else 'assigned'
-    messages.success(request, f'Teams have been {action} for this project.')
-    if not run.evaluation.is_valid:
-        messages.error(request, 'The allocation breaks a hard condition. Review the teams before using them.')
-    groups = warning_groups(project.teams.order_by('pk'), settings)
+    if run.evaluation is not None and not run.evaluation.is_valid:
+        notify(messages.ERROR, 'The allocation breaks a hard condition. Review the teams before using them.')
+    groups = warning_groups(project.teams.order_by('pk'), project.allocation_rules)
     if groups:
-        messages.warning(
-            request,
+        notify(
+            messages.WARNING,
             f'The teams have {warning_total(groups)} warning(s) across {len(groups)} rule(s). '
             'Open Warnings on this page to see them.',
         )
+    if run.warnings:
+        notify(messages.WARNING, f'The allocation has {len(run.warnings)} warning(s): {" ".join(run.warnings)}')
     if run.search_limited:
         notify(messages.WARNING, 'The allocator reached its search limit.')
     return redirect('project_detail', project_id=project.pk)

@@ -1,13 +1,7 @@
 {# The rules the teams break, grouped by rule. "warning_groups" and "warning_total" come from services/team_warnings.py. #}
 {% if warning_groups %}
-  <style>
-    .warnings-box > summary { list-style: none; }
-    .warnings-box > summary::-webkit-details-marker { display: none; }
-    .warnings-box > summary::after { content: "\25BE"; float: right; transition: transform .15s; }
-    .warnings-box[open] > summary::after { transform: rotate(180deg); }
-  </style>
-  <details class="warnings-box w-100 mb-4">
-    <summary class="btn btn-outline-warning w-100 text-start">Warnings ({{ warning_total }})</summary>
+  <details class="w-100 mb-4">
+    <summary class="btn btn-outline-warning dropdown-toggle w-100 d-flex justify-content-between align-items-center">Warnings ({{ warning_total }})</summary>
     <div class="card card-body bg-body-secondary mt-2">
       {% for group in warning_groups %}
         <details {% if not forloop.last %}class="mb-2"{% endif %}>

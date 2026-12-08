@@ -6,6 +6,7 @@ from allocations.services.allocation_runner import AllocationRun, run_allocation
 from allocations.services.allocation_settings import AllocationSettings
 from allocations.services.project_rules import options_for_rules
 from allocations.services.team_status import TeamStatus, team_statuses
+from allocations.services.team_warnings import warning_groups
 
 
 def run_project_allocation(members, rules):
@@ -26,4 +27,10 @@ def run_project_allocation(members, rules):
 def project_team_statuses(teams, rules):
     if rules is None:
         return team_statuses(teams)
-    return [TeamStatus(team, evaluated=False) for team in teams.prefetch_related('members')]
+    statuses = {team.name: TeamStatus(team) for team in teams.prefetch_related('members')}
+    for group in warning_groups(teams, rules):
+        for warning in group.teams:
+            status = statuses[warning.team_name]
+            problems = status.hard_problems if group.is_hard else status.soft_problems
+            problems.extend(warning.messages)
+    return list(statuses.values())
