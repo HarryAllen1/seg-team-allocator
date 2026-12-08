@@ -122,11 +122,11 @@
     <div class="card bg-body-secondary h-100">
       <div class="card-body d-flex flex-column">
         <h2 class="h6">Allocation</h2>
-        {% if project and project.created_by == user %}
+        {% if can_manage %}
           <p class="text-body-secondary">Download the teams of {{ project.name }} as a CSV file.</p>
           <a class="btn btn-primary mt-auto align-self-start" href="{% url 'export_project_allocation' project.id %}">Export allocation</a>
         {% elif project %}
-          <p class="text-body-secondary mb-0">Only {{ project.created_by.username }}, who created this project, can export its teams.</p>
+          <p class="text-body-secondary mb-0">Only {{ project.created_by.username }}, who created this project, or a superuser can export its teams.</p>
         {% else %}
           <p class="text-body-secondary mb-0">Create a project to export its teams.</p>
         {% endif %}

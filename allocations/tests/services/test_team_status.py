@@ -1,6 +1,8 @@
 from django.test import TestCase
 
 from allocations.models import ProjectTeam
+from allocations.policies.adapters import STUDENT_FIELDS
+from allocations.services.allocation_settings import AllocationSettings
 from allocations.services.team_status import (
     check_adding,
     current_allocation,
@@ -12,6 +14,8 @@ from allocations.tests.team_helpers import (
     create_team_with_lone_woman,
     default_project,
 )
+
+POLICIES = AllocationSettings().to_policies()
 
 
 def project_teams():
@@ -30,17 +34,17 @@ class CurrentAllocationTestCase(TestCase):
         self.assertEqual(len(allocation['alpha']), 4)
         self.assertEqual(
             sorted(allocation['alpha'][0]),
-            ['c_score', 'email', 'ethnicity', 'first_name', 'gender', 'last_name'],
+            sorted(STUDENT_FIELDS),
         )
 
 
 class TeamStatusesTestCase(TestCase):
 
     def state_of(self, name):
-        return next(status.state for status in team_statuses(project_teams()) if status.team.name == name)
+        return next(status.state for status in team_statuses(project_teams(), POLICIES) if status.team.name == name)
 
     def test_no_teams_gives_no_statuses(self):
-        self.assertEqual(team_statuses(project_teams()), [])
+        self.assertEqual(team_statuses(project_teams(), POLICIES), [])
 
     def test_team_size_decides_the_state(self):
         for size, state in [(3, 'invalid'), (4, 'valid'), (5, 'valid'), (6, 'invalid')]:
@@ -55,8 +59,8 @@ class TeamStatusesTestCase(TestCase):
 
     def test_problems_name_the_team(self):
         create_team('alpha', 6)
-        status = team_statuses(project_teams())[0]
-        self.assertEqual(status.hard_problems, ['alpha has 6 students; Teams must have no more than 5'])
+        status = team_statuses(project_teams(), POLICIES)[0]
+        self.assertEqual(status.hard_problems, ['alpha has 6 students; teams must have no more than 5.'])
         self.assertEqual(status.soft_problems, [])
 
 
@@ -64,18 +68,18 @@ class CheckAddingTestCase(TestCase):
 
     def test_adding_to_a_team_with_room_has_no_new_problems(self):
         create_team('alpha', 4)
-        outcome = check_adding(create_user('late'), 'alpha', project_teams())
+        outcome = check_adding(create_user('late'), 'alpha', project_teams(), POLICIES)
         self.assertEqual(outcome.new_violations, [])
         self.assertIsNone(outcome.warning)
 
     def test_adding_to_a_full_team_is_a_new_hard_problem(self):
         create_team('alpha', 5)
-        outcome = check_adding(create_user('late'), 'alpha', project_teams())
+        outcome = check_adding(create_user('late'), 'alpha', project_teams(), POLICIES)
         self.assertEqual(len(outcome.new_violations), 1)
         self.assertIn('no more than 5', outcome.new_violations[0].message)
         self.assertIsNotNone(outcome.warning)
 
     def test_adding_does_not_save_anything(self):
         team = create_team('alpha', 4)
-        check_adding(create_user('late'), 'alpha', project_teams())
+        check_adding(create_user('late'), 'alpha', project_teams(), POLICIES)
         self.assertEqual(ProjectTeam.objects.get(pk=team.pk).members.count(), 4)

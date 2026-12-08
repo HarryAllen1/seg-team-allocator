@@ -151,3 +151,4 @@ class CohortAllocationTests(TestCase):
         scores = list(team.members.values_list('c_score', flat=True))
         spread = max(scores) - min(scores)
         self.assertEqual(spread, 35)
+        self.assertNotContains(response, 'C-score spread')

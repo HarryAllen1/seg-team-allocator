@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from django.test import TestCase
 from django.urls import reverse
 
@@ -104,3 +107,13 @@ class UserAutoAssignViewTestCase(SuperuserOnlyViewTests, TestCase):
         self.client.force_login(self.superuser)
         response = self.client.get(self.url, follow=True)
         self.assertIn('Add this user to the project before placing them in a team.', messages_in(response))
+
+    def test_warns_when_the_team_is_still_below_the_minimum_size(self):
+        with patch(
+            'allocations.views.user_management_views.options_for_rules',
+            return_value=SimpleNamespace(min_team_size=10),
+        ):
+            response = self.confirm()
+
+        self.assertEqual(self.user.project_teams.get(), self.team)
+        self.assertIn('alpha still has too few students.', messages_in(response))

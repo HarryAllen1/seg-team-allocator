@@ -21,7 +21,7 @@ from .project_transactions import ProjectAllocationState, retry_project_write
 @retry_project_write
 def place_member(request, project_id, user_id, *, notify):
     project = get_object_or_404(Project, pk=project_id)
-    if request.user.is_student or request.user.pk != project.created_by_id:
+    if request.user.is_student or not project.can_be_managed_by(request.user):
         raise PermissionDenied
     destination = redirect('project_detail', project_id=project.pk)
     state = ProjectAllocationState(project)

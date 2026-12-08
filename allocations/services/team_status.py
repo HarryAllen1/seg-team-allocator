@@ -3,15 +3,9 @@
 from dataclasses import dataclass, field
 
 from allocations.models import ProjectTeam
+from allocations.policies.adapters import student_to_dict
 from allocations.policies.evaluation import evaluate_policies
-from allocations.services.allocation_settings import AllocationSettings
 from allocations.services.amendments import AmendmentOutcome, violation_keys
-
-# The rules saved teams are checked against, when moving students and on the allocations page.
-# They are the default allocation settings: team size is hard, gender and ethnicity are soft.
-POLICIES = AllocationSettings().to_policies()
-
-STUDENT_FIELDS = ('first_name', 'last_name', 'email', 'gender', 'ethnicity', 'c_score')
 
 TEAMS_PER_PAGE = 9
 
@@ -25,7 +19,7 @@ LABELS = {
 
 def student_dict(user):
     """Return a user as the dict the rule checks use."""
-    return {field: getattr(user, field) for field in STUDENT_FIELDS}
+    return student_to_dict(user)
 
 
 def current_allocation(teams):
@@ -36,7 +30,7 @@ def current_allocation(teams):
     }
 
 
-def check_adding(student, team_name, teams, policies=POLICIES):
+def check_adding(student, team_name, teams, policies):
     """Check the rules as if a student with no team was added to a team.
 
     amend_allocation only moves students who are already in a team, so this
@@ -84,8 +78,8 @@ class TeamStatus:
         return LABELS[self.state]
 
 
-def team_statuses(teams, policies=POLICIES):
-    """Return a TeamStatus for each of the teams, checked against the policies."""
+def team_statuses(teams, policies):
+    """Return a TeamStatus for each of the teams, checked against the rules."""
     evaluation = evaluate_policies(policies, current_allocation(teams))
     statuses = {team.name: TeamStatus(team) for team in teams.prefetch_related('members')}
     for result in evaluation.results:

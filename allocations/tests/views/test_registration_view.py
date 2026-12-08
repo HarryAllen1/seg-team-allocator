@@ -93,7 +93,6 @@ class RegistrationViewTestCase(TestCase):
             reverse('user_update', args=[other_user.id]),
             reverse('user_delete', args=[other_user.id]),
             reverse('upload_cohort'),
-            reverse('export_allocation'),
         ]
 
         for url in restricted_urls:

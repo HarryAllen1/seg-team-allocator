@@ -124,7 +124,7 @@ def user_list(request):
         users = search_users(users, query)
 
     chosen = request.GET.get('project', '')
-    project = Project.objects.filter(pk=chosen).first() if chosen.isdigit() else None
+    project = Project.objects.filter(pk=chosen).first() if chosen.isdecimal() else None
     if project:
         users = users.filter(member_projects=project)
 
@@ -164,7 +164,7 @@ def user_detail(request, user_id):
     for project in shown_user.member_projects.select_related('created_by'):
         statuses = project_team_statuses(project.teams.order_by('pk'), project.allocation_rules)
         own = [status for status in statuses if shown_user in status.team.members.all()]
-        memberships.append((project, own[0] if own else None))
+        memberships.append((project, own[0] if own else None, project.can_be_managed_by(request.user)))
     return render(request, 'user_detail.html', {
         'shown_user': shown_user,
         'memberships': memberships,
@@ -244,7 +244,7 @@ def user_move(request, user_id):
     }
     if request.method == 'POST':
         chosen = request.POST.get('team', '')
-        if not chosen.isdigit():
+        if not chosen.isdecimal():
             raise Http404
         target = get_object_or_404(teams, id=chosen)
         try:

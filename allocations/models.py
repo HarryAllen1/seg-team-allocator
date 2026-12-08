@@ -71,19 +71,6 @@ class User(AbstractUser):
         return f'{self.get_full_name()} ({self.username})'
 
 
-class Team(models.Model):
-    """A team whose members are users of the group allocation application."""
-
-    name = models.CharField(max_length=100, unique=True)
-    members = models.ManyToManyField(User, related_name='teams', blank=True)
-
-    class Meta:
-        ordering: ClassVar[list[str]] = ['name']
-
-    def __str__(self):
-        return self.name
-
-
 class Project(models.Model):
     """A project workspace created by a user."""
 
@@ -106,6 +93,10 @@ class Project(models.Model):
 
     def __str__(self):
         return self.name
+
+    def can_be_managed_by(self, user):
+        """The creator manages a project, and so can any superuser."""
+        return user.is_superuser or user.pk == self.created_by_id
 
 
 class ProjectTeam(models.Model):

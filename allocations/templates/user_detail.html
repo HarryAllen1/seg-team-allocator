@@ -70,10 +70,10 @@
         </tr>
       </thead>
       <tbody>
-        {% for project, status in memberships %}
+        {% for project, status, can_manage in memberships %}
           <tr>
             <td>
-              {% if project.created_by == user %}
+              {% if can_manage %}
                 <a href="{% url 'project_detail' project.id %}">{{ project.name }}</a>
               {% else %}
                 {{ project.name }}

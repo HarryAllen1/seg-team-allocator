@@ -47,6 +47,14 @@ class ProjectAddUsersTestCase(TestCase):
         response = self.client.get(reverse('project_detail', args=[self.project.id]))
         self.assertContains(response, f'href="{self.url}"')
 
+    def test_it_links_to_the_csv_import_for_the_project(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, f'href="{reverse("project_import_cohort", args=[self.project.id])}"')
+
+    def test_ids_that_are_not_numbers_are_ignored(self):
+        self.add({'action': 'add', 'members': ['²', 'abc', self.student.id]})
+        self.assertEqual(list(self.project.members.all()), [self.student])
+
     def test_students_have_a_tick_box(self):
         response = self.client.get(self.url)
         self.assertContains(response, self.tick_box(self.student))

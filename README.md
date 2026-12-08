@@ -34,13 +34,20 @@ Students can create their own account from the home page. Student accounts can
 view and update only their own profile; cohort import and allocation export are
 restricted to superusers and staff.
 
+During import, a row is skipped, with its reason in ``SaveResult.skipped``, and the rest of
+the file is still saved, if its email:
+
+- belongs to a staff or superuser account (not ``User.is_student``), which a cohort file must never change, or
+- is not used by any account yet, but is already another account's username,
+  which would clash with the new student's username.
+
 Superusers and staff can create projects from the Projects page. Students only
 see the projects they have been added to, and only students can be added as project
-members.A project detail page lists its assigned users; only its creator can change
+members. A project detail page lists its assigned users; only its creator or a superuser can change
 its name, manage its members, assign or regenerate teams, or delete it. Team
 assignments are stored per project and use the existing allocation algorithm. Only
-the creator and project members can view project details; members see only their own
-team's roster, while the creator can see every team. User and cohort data remain global.
+the creator, superusers and project members can view project details; members see only their own
+team's roster, while the creator and superusers can see every team. User and cohort data remain global.
 Generated teams use unique adjective-animal combinations.
 
 To try the student view, log in as any of the sample users created by `seed`

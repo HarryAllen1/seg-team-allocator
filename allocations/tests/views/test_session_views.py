@@ -7,6 +7,7 @@ from allocations.forms import LogInForm
 from allocations.models import Project, ProjectTeam, User
 from allocations.tests.helpers import (
     PASSWORD,
+    create_staff,
     create_superuser,
     create_user,
     log_in_url_for,
@@ -184,7 +185,6 @@ class DashboardViewTestCase(TestCase):
         response = self.client.get(self.url)
 
         self.assertNotContains(response, reverse('upload_cohort'))
-        self.assertNotContains(response, reverse('export_allocation'))
     def test_dashboard_button_and_menu_are_both_called_import_cohort(self):
         self.client.force_login(create_superuser())
         response = self.client.get(self.url)
@@ -343,14 +343,20 @@ class ProjectPickerTestCase(TestCase):
     def test_unknown_project_shows_the_first_one(self):
         lab = self.create_project('Coding lab')
         self.assertEqual(self.chosen({'project': 'abc'}), lab)
+        self.assertEqual(self.chosen({'project': '²'}), lab)
         self.assertEqual(self.chosen({'project': 9999}), lab)
 
     def test_creator_can_export_the_chosen_project(self):
         lab = self.create_project('Coding lab')
         self.assertContains(self.client.get(self.url), reverse('export_project_allocation', args=[lab.id]))
 
+    def test_superuser_can_export_somebody_elses_project(self):
+        lab = self.create_project('Coding lab', creator=create_user())
+        self.assertContains(self.client.get(self.url), reverse('export_project_allocation', args=[lab.id]))
+
     def test_no_export_link_for_somebody_elses_project(self):
         lab = self.create_project('Coding lab', creator=create_user())
+        self.client.force_login(create_staff())
         response = self.client.get(self.url)
         self.assertNotContains(response, reverse('export_project_allocation', args=[lab.id]))
         self.assertContains(response, 'Only johndoe, who created this project')

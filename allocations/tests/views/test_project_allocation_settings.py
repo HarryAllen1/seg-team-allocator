@@ -33,8 +33,15 @@ class ProjectAllocationSettingsTestCase(TestCase):
         response = self.client.get(self.settings_url)
         self.assertRedirects(response, log_in_url_for(self.settings_url))
 
+    def test_a_superuser_can_edit_somebody_elses_project(self):
+        self.client.force_login(create_user('boss', is_superuser=True))
+        self.assertContains(self.client.get(self.detail_url), 'Allocation settings')
+        self.assertEqual(self.client.get(self.settings_url).status_code, 200)
+
     def test_editor_requires_staff_project_creator(self):
-        member = create_user('member', is_superuser=True)
+        member = create_user('member')
+        member.is_staff = True
+        member.save(update_fields=['is_staff'])
         self.project.members.add(member)
         self.client.force_login(member)
         self.assertNotContains(self.client.get(self.detail_url), 'Allocation settings')

@@ -11,7 +11,7 @@ from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
 
 from allocations.models import User
-from allocations.views.project_views import _project_for_creator
+from allocations.views.project_views import _project_for_manager
 from allocations.views.user_management_views import search_users
 
 STUDENTS_PER_PAGE = 10
@@ -19,7 +19,7 @@ STUDENTS_PER_PAGE = 10
 
 def numbers(values):
     """Turn the ids sent by a form into a set of numbers."""
-    return {int(value) for value in values if value.isdigit()}
+    return {int(value) for value in values if value.isdecimal()}
 
 
 @login_required
@@ -28,7 +28,7 @@ def project_add_users(request, project_id):
 
     The ticks are kept in the session, so they are not lost when changing page or searching.
     """
-    project = _project_for_creator(request, project_id)
+    project = _project_for_manager(request, project_id)
     url = reverse('project_add_users', args=[project.pk])
     key = f'ticked_for_project_{project.pk}'
 
@@ -82,7 +82,7 @@ def project_add_users(request, project_id):
 @require_POST
 def project_remove_all_members(request, project_id):
     """Remove every member from a project, together with its teams."""
-    project = _project_for_creator(request, project_id)
+    project = _project_for_manager(request, project_id)
     with transaction.atomic():
         project.teams.all().delete()
         project.members.clear()
