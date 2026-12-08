@@ -24,10 +24,9 @@ from allocations.services.auto_assign import (
     suggestion_code,
 )
 from allocations.services.project_choice import selected_project
-from allocations.services.project_results import project_team_statuses
+from allocations.services.project_results import project_policies, project_team_statuses
 from allocations.services.return_to import page_to_return_to
 from allocations.services.team_status import (
-    POLICIES,
     check_adding,
     current_allocation,
     new_hard_violations,
@@ -232,13 +231,14 @@ def user_move(request, user_id):
         messages.error(request, 'Add this user to the project before placing them in a team.')
         return redirect(back_url)
     teams = project.teams.order_by('pk')
+    policies = project_policies(project.allocation_rules)
 
     adding = current_team is None
     action, past = ('Add', 'added') if adding else ('Move', 'moved')
     context = {
         'shown_user': shown_user,
         'project': project,
-        'statuses': team_statuses(teams),
+        'statuses': team_statuses(teams, policies),
         'current_team': current_team,
         'action': action,
         'past': past,
@@ -248,9 +248,9 @@ def user_move(request, user_id):
         target = get_object_or_404(teams, id=request.POST.get('team'))
         try:
             if adding:
-                outcome = check_adding(shown_user, target.name, teams)
+                outcome = check_adding(shown_user, target.name, teams, policies)
             else:
-                outcome = amend_allocation(current_allocation(teams), shown_user.email, target.name, POLICIES)
+                outcome = amend_allocation(current_allocation(teams), shown_user.email, target.name, policies)
         except AmendmentError as error:
             messages.error(request, str(error))
             return redirect(back_url)
