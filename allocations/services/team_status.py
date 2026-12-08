@@ -5,12 +5,7 @@ from dataclasses import dataclass, field
 from allocations.models import ProjectTeam
 from allocations.policies.adapters import student_to_dict
 from allocations.policies.evaluation import evaluate_policies
-from allocations.services.allocation_settings import AllocationSettings
 from allocations.services.amendments import AmendmentOutcome, violation_keys
-
-# The rules saved teams are checked against, when moving students and on the allocations page.
-# They are the default allocation settings: team size is hard, gender and ethnicity are soft.
-POLICIES = AllocationSettings().to_policies()
 
 TEAMS_PER_PAGE = 9
 
@@ -35,13 +30,12 @@ def current_allocation(teams):
     }
 
 
-def check_adding(student, team_name, teams, policies=None):
+def check_adding(student, team_name, teams, policies):
     """Check the rules as if a student with no team was added to a team.
 
     amend_allocation only moves students who are already in a team, so this
     gives the same kind of outcome for a student who is not in one.
     """
-    policies = POLICIES if policies is None else policies
     before = current_allocation(teams)
     after = {name: list(members) for name, members in before.items()}
     after[team_name].append(student_dict(student))
@@ -67,7 +61,6 @@ class TeamStatus:
     team: ProjectTeam
     hard_problems: list[str] = field(default_factory=list)
     soft_problems: list[str] = field(default_factory=list)
-    evaluated: bool = True
 
     @property
     def problems(self):
@@ -75,21 +68,18 @@ class TeamStatus:
 
     @property
     def state(self):
-        """Return the status of an evaluated team."""
-        if not self.evaluated:
-            return None
+        """'invalid' if a hard rule is broken, 'warning' if only soft rules are, otherwise 'valid'."""
         if self.hard_problems:
             return 'invalid'
         return 'warning' if self.soft_problems else 'valid'
 
     @property
     def label(self):
-        return LABELS.get(self.state)
+        return LABELS[self.state]
 
 
-def team_statuses(teams, policies=None):
+def team_statuses(teams, policies):
     """Return a TeamStatus for each of the teams, checked against the rules."""
-    policies = POLICIES if policies is None else policies
     evaluation = evaluate_policies(policies, current_allocation(teams))
     statuses = {team.name: TeamStatus(team) for team in teams.prefetch_related('members')}
     for result in evaluation.results:

@@ -31,3 +31,20 @@ class ProjectModelTestCase(TestCase):
         team = ProjectTeam.objects.create(project=project, name='Team 1')
 
         self.assertEqual(str(team), 'Research project: Team 1')
+
+
+class ProjectManagersTestCase(TestCase):
+    def setUp(self):
+        self.creator = create_user('creator')
+        self.project = Project.objects.create(name='Research project', created_by=self.creator)
+
+    def test_the_creator_can_manage_it(self):
+        self.assertTrue(self.project.can_be_managed_by(self.creator))
+
+    def test_a_superuser_can_manage_it(self):
+        self.assertTrue(self.project.can_be_managed_by(create_user('boss', is_superuser=True)))
+
+    def test_another_member_of_staff_cannot(self):
+        other = create_user('other')
+        other.is_staff = True
+        self.assertFalse(self.project.can_be_managed_by(other))

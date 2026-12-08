@@ -42,6 +42,19 @@ class AllocationsPageTestCase(TestCase):
     def create_team_with_lone_woman(self, name):
         return make_one_woman(self.create_team(name, 4))
 
+    def test_warnings_box_covers_teams_on_every_page(self):
+        for number in range(1, 10):
+            self.create_team(f'team{number}', 4)
+        self.create_team('oversized', 6)
+        response = self.client.get(self.url)
+        self.assertNotIn('oversized', [status.team.name for status in response.context['statuses']])
+        self.assertContains(response, 'Warnings (1)')
+        self.assertContains(response, 'oversized has 6 students')
+
+    def test_no_warnings_box_when_every_rule_is_met(self):
+        self.create_team('alpha', 4)
+        self.assertNotContains(self.client.get(self.url), 'Warnings (')
+
     def test_message_when_there_are_no_projects(self):
         self.project.delete()
         self.assertContains(self.client.get(self.url), 'There are no teams yet.')
@@ -119,12 +132,18 @@ class AllocationsPageTestCase(TestCase):
         self.assertContains(response, 'card bg-success ', count=1)
         self.assertContains(response, 'card bg-danger ', count=1)
 
-    def test_configured_projects_are_checked_against_their_own_rules(self):
+    def save_team_size(self, smallest, largest):
+        """Save rules that check the team size only."""
         rules = default_rule_config()
-        rules.update(min_team_size=2, max_team_size=2)
+        rules.update(min_team_size=smallest, max_team_size=largest)
+        for rule in rules['rules'].values():
+            rule['mode'] = 'ignore'
         self.project.allocation_rules = rules
         self.project.save(update_fields=['allocation_rules'])
-        self.create_team('alpha', 2)
+
+    def test_configured_projects_are_checked_against_their_own_rules(self):
+        self.save_team_size(2, 2)
+        team = self.create_team('alpha', 2)
         self.create_team('beta', 3)
 
         for url in [self.url, reverse('project_detail', args=[self.project.pk])]:
@@ -133,6 +152,24 @@ class AllocationsPageTestCase(TestCase):
                 self.assertContains(response, 'card bg-danger ', count=1)
                 self.assertContains(response, 'beta has 3 students; teams must have no more than 2')
                 self.assertNotContains(response, 'alpha has 2 students')
+                self.assertContains(response, 'card bg-success ', count=1)
+
+        response = self.client.get(reverse('user_detail', args=[team.members.first().pk]))
+        self.assertContains(response, 'bg-success bg-opacity-10')
+
+    def test_saving_a_smaller_team_size_turns_the_teams_red(self):
+        self.create_team('alpha', 4)
+        self.assertContains(self.client.get(self.url), 'card bg-success ', count=1)
+        self.save_team_size(1, 2)
+        response = self.client.get(self.url)
+        self.assertContains(response, 'card bg-danger ', count=1)
+        self.assertContains(response, 'alpha has 4 students; teams must have no more than 2')
+
+    def test_ignored_rules_are_not_checked(self):
+        for name in ('alpha', 'beta'):
+            self.create_team_with_lone_woman(name)
+        self.save_team_size(4, 5)
+        self.assertNotContains(self.client.get(self.url), 'card bg-warning ')
 
     def test_members_are_links_to_their_user_page(self):
         team = self.create_team('alpha', 4)

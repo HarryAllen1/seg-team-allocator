@@ -12,6 +12,7 @@
   </p>
 
   {% if statuses %}
+    {% include 'partials/team_warnings.html' %}
     {% include 'partials/team_cards.html' %}
   {% elif project %}
     <p class="text-body-secondary">

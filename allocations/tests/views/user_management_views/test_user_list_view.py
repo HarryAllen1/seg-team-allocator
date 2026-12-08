@@ -178,7 +178,7 @@ class UserListViewTestCase(SuperuserOnlyViewTests, TestCase):
         self.assertEqual(self.usernames_listed(), ['janedoe', 'johndoe'])
 
     def test_unknown_project_filter_shows_everyone(self):
-        for value in ['9999', 'abc']:
+        for value in ['9999', 'abc', '²']:
             with self.subTest(value=value):
                 self.assertEqual(self.usernames_listed(project=value), ['janedoe', 'johndoe'])
 

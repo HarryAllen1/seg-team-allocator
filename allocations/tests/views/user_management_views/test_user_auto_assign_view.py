@@ -110,8 +110,8 @@ class UserAutoAssignViewTestCase(SuperuserOnlyViewTests, TestCase):
 
     def test_warns_when_the_team_is_still_below_the_minimum_size(self):
         with patch(
-            'allocations.views.user_management_views.DEFAULT_ALLOCATION_OPTIONS',
-            SimpleNamespace(min_team_size=10),
+            'allocations.views.user_management_views.options_for_rules',
+            return_value=SimpleNamespace(min_team_size=10),
         ):
             response = self.confirm()
 

@@ -1,1 +1,1 @@
-{% if status.state == 'invalid' %}bg-danger bg-opacity-10 border-danger{% elif status.state == 'warning' %}bg-warning bg-opacity-10 border-warning{% elif status.state == 'valid' %}bg-success bg-opacity-10 border-success{% endif %}
+{% if status.state == 'invalid' %}bg-danger bg-opacity-10 border-danger{% elif status.state == 'warning' %}bg-warning bg-opacity-10 border-warning{% else %}bg-success bg-opacity-10 border-success{% endif %}

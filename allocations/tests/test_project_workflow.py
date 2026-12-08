@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from allocations.models import Project, ProjectTeam
 from allocations.services.team_names import team_names
-from allocations.tests.helpers import create_user
+from allocations.tests.helpers import create_user, rules_form_data
 
 
 class ProjectWorkflowIntegrationTestCase(TestCase):
@@ -17,19 +17,19 @@ class ProjectWorkflowIntegrationTestCase(TestCase):
         students = [create_user(f'workflowstudent{index}') for index in range(8)]
         self.client.force_login(creator)
 
-        response = self.client.post(reverse('project_list'), {'name': 'Research project'})
+        response = self.client.post(reverse('project_create'), {'name': 'Research project', **rules_form_data()})
 
         project = Project.objects.get(name='Research project')
         detail_url = reverse('project_detail', args=[project.pk])
-        self.assertRedirects(response, detail_url)
+        self.assertRedirects(response, reverse('project_add_users', args=[project.pk]))
         self.assertEqual(project.created_by, creator)
 
         response = self.client.post(
-            reverse('project_update_members', args=[project.pk]),
-            {'members': [student.pk for student in students]},
+            reverse('project_add_users', args=[project.pk]),
+            {'members': [student.pk for student in students], 'action': 'add'},
         )
 
-        self.assertRedirects(response, detail_url)
+        self.assertRedirects(response, reverse('project_add_users', args=[project.pk]))
         self.assertCountEqual(project.members.all(), students)
 
         response = self.client.post(reverse('project_assign_teams', args=[project.pk]))

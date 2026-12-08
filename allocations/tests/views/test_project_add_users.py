@@ -3,7 +3,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from allocations.models import ProjectTeam, User
+from allocations.models import Project, ProjectTeam, User
 from allocations.tests.helpers import (
     create_staff,
     create_superuser,
@@ -46,6 +46,14 @@ class ProjectAddUsersTestCase(TestCase):
     def test_project_page_links_to_it(self):
         response = self.client.get(reverse('project_detail', args=[self.project.id]))
         self.assertContains(response, f'href="{self.url}"')
+
+    def test_it_links_to_the_csv_import_for_the_project(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, f'href="{reverse("project_import_cohort", args=[self.project.id])}"')
+
+    def test_ids_that_are_not_numbers_are_ignored(self):
+        self.add({'action': 'add', 'members': ['²', 'abc', self.student.id]})
+        self.assertEqual(list(self.project.members.all()), [self.student])
 
     def test_students_have_a_tick_box(self):
         response = self.client.get(self.url)
@@ -152,8 +160,10 @@ class ProjectPageTestCase(TestCase):
 
     def test_project_list_counts_members_and_teams(self):
         self.project.members.add(create_user('ann'), create_user('bob'))
-        response = self.client.get(reverse('project_list'))
+        Project.objects.create(name='Another project', created_by=self.project.created_by)
+        response = self.client.get(reverse('project_list'), {'project': self.project.pk})
         self.assertContains(response, '2 members')
+        self.assertContains(response, '0 members')
         self.assertContains(response, 'No teams yet')
 
     def test_members_without_a_team_are_paged(self):

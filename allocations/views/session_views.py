@@ -72,6 +72,7 @@ def dashboard(request):
 
     context = {
         'project': project,
+        'can_manage': project is not None and project.can_be_managed_by(user),
         'projects': Project.objects.all(),
         'student_count': students.count(),
         'average_c_score': students.aggregate(avg=Avg('c_score'))['avg'],

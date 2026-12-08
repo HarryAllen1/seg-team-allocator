@@ -49,7 +49,7 @@ class ProjectAllocationSettingsFormCoverageTest(SimpleTestCase):
         form = ProjectAllocationSettingsForm(settings=None)
         rule = {'mode': 'hard', 'aim': 'pairing'}
 
-        form._clean_hard_limits('gender', rule, {})
+        form._clean_limits('gender', rule, {})
 
         self.assertEqual(rule, {'mode': 'hard', 'aim': 'pairing'})
         self.assertFalse(form.errors)
@@ -77,7 +77,7 @@ class ProjectAllocationSettingsFormCoverageTest(SimpleTestCase):
         rule = {'mode': 'hard', 'aim': 'diversity'}
         values = {'ethnicity_min_categories': 2, 'ethnicity_max_per_category': 3}
 
-        form._clean_hard_limits('ethnicity', rule, values)
+        form._clean_limits('ethnicity', rule, values)
 
         self.assertEqual(rule['min_categories'], 2)
         self.assertEqual(rule['max_per_category'], 3)
@@ -88,7 +88,7 @@ class ProjectAllocationSettingsFormCoverageTest(SimpleTestCase):
         form = ProjectAllocationSettingsForm(settings=None)
         rule = {'mode': 'hard', 'aim': 'similarity'}
 
-        form._clean_hard_limits('ethnicity', rule, {'ethnicity_max_categories': 2})
+        form._clean_limits('ethnicity', rule, {'ethnicity_max_categories': 2})
 
         self.assertEqual(rule['max_categories'], 2)
         self.assertFalse(form.errors)
@@ -105,9 +105,9 @@ class ProjectAllocationSettingsFormCoverageTest(SimpleTestCase):
                     ethnicity_mode='hard', ethnicity_aim=aim, **{field: ''},
                 )
 
-                self.assertIn('Enter the limit for this hard rule.', form.errors[field])
+                self.assertIn('Enter the limit for this rule.', form.errors[field])
 
     def test_hard_c_score_similarity_requires_max_spread(self):
         form = bound_form(c_score_mode='hard', c_score_aim='similarity', c_score_max_spread='')
 
-        self.assertIn('Enter the limit for this hard rule.', form.errors['c_score_max_spread'])
+        self.assertIn('Enter the limit for this rule.', form.errors['c_score_max_spread'])

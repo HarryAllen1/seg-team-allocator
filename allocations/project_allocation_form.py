@@ -14,15 +14,27 @@ RULE_LABELS = {
     'commitment': 'Commitment',
     'c_score': 'C-score',
 }
-MODES = [('hard', 'Hard'), ('soft', 'Soft'), ('ignore', 'Ignore')]
-AIMS = [('diversity', 'Diversity'), ('similarity', 'Similarity')]
+RULE_HELP = {
+    'gender': 'Pairing avoids leaving a student as the only one of their gender in a team.',
+    'ethnicity': 'Mix ethnicities within a team, or group similar ones.',
+    'workload': 'How much work students aim to do. Taken from the ambition column of the registration file.',
+    'commitment': 'Whether students are committed. Taken from the schedule column of the registration file.',
+    'c_score': "Students' prior marks. Keep marks close together, or mix them across bands.",
+}
+MODES = [('hard', 'Must be met'), ('soft', 'Try to meet'), ('ignore', 'Ignore')]
+RULE_TERMS = {
+    'gender': ('genders', 'gender'),
+    'ethnicity': ('ethnicities', 'ethnicity'),
+    'workload': ('workload levels', 'workload level'),
+    'commitment': ('commitment answers', 'commitment answer'),
+}
 PRIORITIES = [(number, str(number)) for number in range(1, len(RULE_LABELS) + 1)]
 CATEGORICAL_LIMITS = {'diversity': ('min_categories', 'max_per_category'), 'similarity': ('max_categories',)}
 C_SCORE_LIMITS = {'diversity': ('bands',), 'similarity': ('max_spread',)}
 
 
 class ProjectAllocationSettingsForm(forms.Form):
-    # edit rule modes and aims along with priorities and hard limits
+    # edit rule modes and aims along with priorities and limits
 
     min_team_size = forms.IntegerField(label='Minimum team size', min_value=1, max_value=10)
     max_team_size = forms.IntegerField(label='Maximum team size', min_value=1, max_value=10)
@@ -36,37 +48,39 @@ class ProjectAllocationSettingsForm(forms.Form):
         )
         priorities = {key: number for number, key in enumerate(self.rule_config['order'], start=1)}
         for key, rule in self.rule_config['rules'].items():
-            aims = [*AIMS, ('pairing', 'Pairing')] if key == 'gender' else AIMS
-            self._add_rule_field(key, 'mode', forms.ChoiceField(choices=MODES, label='Mode'))
+            self._add_rule_field(key, 'mode', forms.ChoiceField(choices=MODES, label='How strict?'))
             self._add_rule_field(key, 'aim', forms.ChoiceField(
-                choices=[('', 'Select aim'), *aims], label='Aim', required=False,
+                choices=[('', 'Choose'), *_aim_choices(key)], label='Teams should', required=False,
             ))
             self._add_rule_field(key, 'priority', forms.TypedChoiceField(
-                choices=[('', 'Select priority'), *PRIORITIES], coerce=int, empty_value=None,
-                label='Soft priority', required=False,
+                choices=[('', 'Choose'), *PRIORITIES], coerce=int, empty_value=None,
+                label='Priority', required=False,
             ))
             self.initial[f'{key}_priority'] = priorities[key]
             if key == 'c_score':
                 self._add_rule_field(key, 'max_spread', forms.DecimalField(
-                    min_value=0, max_value=100, decimal_places=2, label='Maximum C-score spread',
-                    help_text='Maximum gap in percentage points between known marks in a team.', required=False,
+                    min_value=0, max_value=100, decimal_places=2, label='Biggest gap between marks',
+                    help_text='In percentage points, for example 10. Students with no mark are ignored.', required=False,
                 ))
                 self._add_rule_field(key, 'bands', forms.CharField(
-                    label='C-score bands', max_length=1000, required=False,
-                    help_text='Separate inclusive ranges with commas, for example 0-39.99, 40-69.99, 70-100. '
-                    'Each team must have a known mark in every band.',
+                    label='Mark bands', max_length=1000, required=False,
+                    help_text='Ranges separated by commas, for example 0-39.99, 40-69.99, 70-100. '
+                    'Each team needs a student in every band.',
                 ))
                 self.initial[f'{key}_bands'] = ', '.join(f'{low}-{high}' for low, high in rule['bands'])
             else:
+                plural, singular = RULE_TERMS[key]
                 self._add_rule_field(key, 'min_categories', forms.IntegerField(
-                    min_value=1, max_value=CATEGORY_COUNTS[key], label='Minimum distinct categories', required=False,
+                    min_value=1, max_value=CATEGORY_COUNTS[key], label=f'Fewest different {plural} in a team',
+                    help_text='A team with fewer breaks the rule.', required=False,
                 ))
                 self._add_rule_field(key, 'max_per_category', forms.IntegerField(
-                    min_value=1, max_value=10, label='Maximum per category', required=False,
-                    help_text='Leave blank for no cap.',
+                    min_value=1, max_value=10, label=f'Most students with the same {singular}', required=False,
+                    help_text='Leave blank for no limit.',
                 ))
                 self._add_rule_field(key, 'max_categories', forms.IntegerField(
-                    min_value=1, max_value=CATEGORY_COUNTS[key], label='Maximum distinct categories', required=False,
+                    min_value=1, max_value=CATEGORY_COUNTS[key], label=f'Most different {plural} in a team',
+                    help_text='Use 1 to make everyone in a team match.', required=False,
                 ))
         for field in self.fields.values():
             if isinstance(field.widget, forms.Select):
@@ -85,10 +99,11 @@ class ProjectAllocationSettingsForm(forms.Form):
             limits = C_SCORE_LIMITS if key == 'c_score' else CATEGORICAL_LIMITS
             yield {
                 'label': label,
+                'help': RULE_HELP[key],
                 'mode': self[f'{key}_mode'],
                 'aim': self[f'{key}_aim'],
                 'priority': self[f'{key}_priority'],
-                'hard_fields': [(aim, self[f'{key}_{name}']) for aim, names in limits.items() for name in names],
+                'limit_fields': [(aim, self[f'{key}_{name}']) for aim, names in limits.items() for name in names],
             }
 
     def _discard_inactive_fields(self):
@@ -102,7 +117,7 @@ class ProjectAllocationSettingsForm(forms.Form):
                 data.pop(self.add_prefix(f'{key}_priority'), None)
             limits = C_SCORE_LIMITS if key == 'c_score' else CATEGORICAL_LIMITS
             for limit_aim, names in limits.items():
-                if mode != 'hard' or aim != limit_aim:
+                if mode == 'ignore' or aim != limit_aim:
                     for name in names:
                         data.pop(self.add_prefix(f'{key}_{name}'), None)
         self.data = data
@@ -132,8 +147,8 @@ class ProjectAllocationSettingsForm(forms.Form):
                     self.add_error(f'{key}_priority', f'Priority {rank} is already used by {RULE_LABELS[order[rank]]}.')
                 else:
                     order[rank] = key
-            if mode == 'hard' and aim:
-                self._clean_hard_limits(key, rule, cleaned_data)
+            if mode != 'ignore' and aim:
+                self._clean_limits(key, rule, cleaned_data)
 
         if self.errors:
             return cleaned_data
@@ -151,7 +166,7 @@ class ProjectAllocationSettingsForm(forms.Form):
             raise forms.ValidationError(str(error)) from error
         return cleaned_data
 
-    def _clean_hard_limits(self, key, rule, values):
+    def _clean_limits(self, key, rule, values):
         aim = rule['aim']
         if aim == 'pairing':
             return
@@ -172,9 +187,19 @@ class ProjectAllocationSettingsForm(forms.Form):
         field = f'{key}_{limit}'
         value = values[field]
         if value is None:
-            self.add_error(field, 'Enter the limit for this hard rule.')
+            self.add_error(field, 'Enter the limit for this rule.')
         else:
             rule[limit] = float(value) if key == 'c_score' else value
+
+
+def _aim_choices(key):
+    if key == 'c_score':
+        return [('similarity', 'have similar marks'), ('diversity', 'include every mark band')]
+    plural = RULE_TERMS[key][0]
+    choices = [('diversity', f'have a mix of {plural}'), ('similarity', f'have the same {plural}')]
+    if key == 'gender':
+        choices.append(('pairing', 'leave no one alone in their gender'))
+    return choices
 
 
 def _parse_bands(raw):
