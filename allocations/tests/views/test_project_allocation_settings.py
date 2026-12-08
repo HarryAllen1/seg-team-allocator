@@ -19,10 +19,12 @@ class ProjectAllocationSettingsTestCase(TestCase):
             'gender_mode': 'soft',
             'gender_aim': 'diversity',
             'gender_priority': '2',
+            'gender_min_categories': '2',
             'ethnicity_mode': 'ignore',
             'workload_mode': 'soft',
             'workload_aim': 'similarity',
             'workload_priority': '1',
+            'workload_max_categories': '1',
             'commitment_mode': 'ignore',
             'c_score_mode': 'hard',
             'c_score_aim': 'similarity',
@@ -103,6 +105,31 @@ class ProjectAllocationSettingsTestCase(TestCase):
         self.assertEqual(response.context['form']['c_score_mode'].value(), 'hard')
         self.assertEqual(response.context['form']['c_score_max_spread'].value(), 2.5)
 
+    def test_soft_rule_limits_are_saved(self):
+        self.client.force_login(self.creator)
+        data = dict(self.settings, gender_min_categories='3', workload_max_categories='2')
+
+        self.assertRedirects(self.client.post(self.settings_url, data), self.detail_url)
+
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.allocation_rules['rules']['gender']['min_categories'], 3)
+        self.assertEqual(self.project.allocation_rules['rules']['workload']['max_categories'], 2)
+
+    def test_soft_rule_needs_its_limit(self):
+        self.client.force_login(self.creator)
+        response = self.client.post(self.settings_url, dict(self.settings, workload_max_categories=''))
+
+        self.assertContains(response, 'Enter the limit for this rule.')
+        self.project.refresh_from_db()
+        self.assertIsNone(self.project.allocation_rules)
+
+    def test_limit_fields_are_shown_for_both_kinds_of_active_rule(self):
+        self.client.force_login(self.creator)
+        response = self.client.get(self.settings_url)
+
+        self.assertContains(response, 'data-visible-modes="hard soft" data-visible-aim="similarity"')
+        self.assertNotContains(response, 'data-visible-modes="hard" ')
+
     def test_rejects_tied_soft_priorities(self):
         self.client.force_login(self.creator)
         response = self.client.post(self.settings_url, dict(self.settings, gender_priority='1'))
@@ -114,7 +141,7 @@ class ProjectAllocationSettingsTestCase(TestCase):
     def test_inactive_fields_do_not_prevent_saving(self):
         self.client.force_login(self.creator)
         response = self.client.post(self.settings_url, dict(
-            self.settings, gender_min_categories='invalid', ethnicity_aim='invalid', c_score_priority='invalid',
+            self.settings, gender_max_categories='invalid', ethnicity_aim='invalid', c_score_priority='invalid',
         ))
 
         self.assertRedirects(response, self.detail_url)

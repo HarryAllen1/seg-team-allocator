@@ -34,7 +34,7 @@ C_SCORE_LIMITS = {'diversity': ('bands',), 'similarity': ('max_spread',)}
 
 
 class ProjectAllocationSettingsForm(forms.Form):
-    # edit rule modes and aims along with priorities and hard limits
+    # edit rule modes and aims along with priorities and limits
 
     min_team_size = forms.IntegerField(label='Minimum team size', min_value=1, max_value=10)
     max_team_size = forms.IntegerField(label='Maximum team size', min_value=1, max_value=10)
@@ -103,7 +103,7 @@ class ProjectAllocationSettingsForm(forms.Form):
                 'mode': self[f'{key}_mode'],
                 'aim': self[f'{key}_aim'],
                 'priority': self[f'{key}_priority'],
-                'hard_fields': [(aim, self[f'{key}_{name}']) for aim, names in limits.items() for name in names],
+                'limit_fields': [(aim, self[f'{key}_{name}']) for aim, names in limits.items() for name in names],
             }
 
     def _discard_inactive_fields(self):
@@ -117,7 +117,7 @@ class ProjectAllocationSettingsForm(forms.Form):
                 data.pop(self.add_prefix(f'{key}_priority'), None)
             limits = C_SCORE_LIMITS if key == 'c_score' else CATEGORICAL_LIMITS
             for limit_aim, names in limits.items():
-                if mode != 'hard' or aim != limit_aim:
+                if mode == 'ignore' or aim != limit_aim:
                     for name in names:
                         data.pop(self.add_prefix(f'{key}_{name}'), None)
         self.data = data
@@ -147,8 +147,8 @@ class ProjectAllocationSettingsForm(forms.Form):
                     self.add_error(f'{key}_priority', f'Priority {rank} is already used by {RULE_LABELS[order[rank]]}.')
                 else:
                     order[rank] = key
-            if mode == 'hard' and aim:
-                self._clean_hard_limits(key, rule, cleaned_data)
+            if mode != 'ignore' and aim:
+                self._clean_limits(key, rule, cleaned_data)
 
         if self.errors:
             return cleaned_data
@@ -166,7 +166,7 @@ class ProjectAllocationSettingsForm(forms.Form):
             raise forms.ValidationError(str(error)) from error
         return cleaned_data
 
-    def _clean_hard_limits(self, key, rule, values):
+    def _clean_limits(self, key, rule, values):
         aim = rule['aim']
         if aim == 'pairing':
             return
@@ -187,7 +187,7 @@ class ProjectAllocationSettingsForm(forms.Form):
         field = f'{key}_{limit}'
         value = values[field]
         if value is None:
-            self.add_error(field, 'Enter the limit for this hard rule.')
+            self.add_error(field, 'Enter the limit for this rule.')
         else:
             rule[limit] = float(value) if key == 'c_score' else value
 
