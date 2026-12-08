@@ -1,8 +1,10 @@
-from unittest.mock import patch
+from sqlite3 import SQLITE_BUSY, SQLITE_LOCKED
+from types import SimpleNamespace
+from unittest.mock import Mock, call, patch
 
-from django.db import connection
+from django.db import OperationalError, connection
 from django.db.models.signals import m2m_changed
-from django.test import TransactionTestCase
+from django.test import RequestFactory, SimpleTestCase, TransactionTestCase
 from django.urls import reverse
 
 from allocations.models import Project, ProjectTeam
@@ -10,6 +12,25 @@ from allocations.services.late_allocation import allocate_late_student
 from allocations.services.project_results import run_project_allocation
 from allocations.services.project_rules import default_rule_config
 from allocations.tests.helpers import create_staff, create_user
+from allocations.views.project_transactions import (
+    ProjectChanged,
+    _sqlite_lock_error,
+    retry_project_write,
+)
+
+MODULE = 'allocations.views.project_transactions'
+
+
+class FakeSqliteError(Exception):
+    def __init__(self, sqlite_errorcode):
+        super().__init__('database is locked')
+        self.sqlite_errorcode = sqlite_errorcode
+
+
+def locked_error(code=SQLITE_BUSY):
+    error = OperationalError('database is locked')
+    error.__cause__ = FakeSqliteError(code)
+    return error
 
 
 class ProjectAllocationTransactionTests(TransactionTestCase):
@@ -100,3 +121,86 @@ class ProjectAllocationTransactionTests(TransactionTestCase):
             self.post_with_failing_roster_write(url, fail_at=2)
 
         self.assertEqual(self.saved_rosters(), old_rosters)
+
+
+class SqliteLockErrorTests(SimpleTestCase):
+    def test_busy_and_locked_codes_are_lock_errors(self):
+        for code in (SQLITE_BUSY, SQLITE_LOCKED):
+            with self.subTest(code=code):
+                self.assertTrue(_sqlite_lock_error(locked_error(code)))
+
+    def test_extended_result_codes_are_lock_errors(self):
+        self.assertTrue(_sqlite_lock_error(locked_error(SQLITE_BUSY | (1 << 8))))
+
+    def test_other_codes_are_not_lock_errors(self):
+        self.assertFalse(_sqlite_lock_error(locked_error(1)))
+
+    def test_error_without_sqlite_code_is_not_a_lock_error(self):
+        self.assertFalse(_sqlite_lock_error(OperationalError('boom')))
+
+
+class RetryProjectWriteTests(SimpleTestCase):
+    def setUp(self):
+        self.request = RequestFactory().post('/')
+        sleeper = patch(f'{MODULE}.sleep')
+        self.sleep = sleeper.start()
+        self.addCleanup(sleeper.stop)
+        messenger = patch(f'{MODULE}.messages')
+        self.messages = messenger.start()
+        self.addCleanup(messenger.stop)
+
+    def test_other_operational_errors_are_raised(self):
+        view = Mock(side_effect=OperationalError('boom'))
+
+        with self.assertRaisesMessage(OperationalError, 'boom'):
+            retry_project_write(view)(self.request, 1)
+
+        view.assert_called_once()
+        self.sleep.assert_not_called()
+
+    def test_lock_errors_are_raised_when_retrying_is_not_possible(self):
+        view = Mock(side_effect=locked_error())
+
+        with (
+            patch(f'{MODULE}.connection', SimpleNamespace(vendor='postgresql', in_atomic_block=False)),
+            self.assertRaises(OperationalError),
+        ):
+            retry_project_write(view)(self.request, 1)
+
+        view.assert_called_once()
+
+    def test_project_that_keeps_changing_gives_busy_message(self):
+        view = Mock(side_effect=ProjectChanged)
+
+        response = retry_project_write(view)(self.request, 1)
+
+        self.assertEqual(view.call_count, 4)
+        self.assertEqual(self.sleep.call_args_list, [call(0.025), call(0.05), call(0.1)])
+        self.messages.error.assert_called_once_with(self.request, 'The project is busy. Please try again.')
+        self.assertEqual(response.status_code, 302)
+
+    def test_locked_sqlite_is_retried_then_gives_busy_message(self):
+        view = Mock(side_effect=locked_error())
+
+        with patch(f'{MODULE}.connection', SimpleNamespace(vendor='sqlite', in_atomic_block=False)):
+            response = retry_project_write(view)(self.request, 1)
+
+        self.assertEqual(view.call_count, 4)
+        self.messages.error.assert_called_once()
+        self.assertEqual(response.status_code, 302)
+
+    def test_notifications_come_only_from_the_successful_attempt(self):
+        attempts = []
+
+        def view(request, project_id, *, notify):
+            attempts.append(1)
+            notify(20, f'attempt {len(attempts)}')
+            if len(attempts) == 1:
+                raise ProjectChanged
+            return 'ok'
+
+        response = retry_project_write(view)(self.request, 1)
+
+        self.assertEqual(response, 'ok')
+        self.messages.add_message.assert_called_once_with(self.request, 20, 'attempt 2')
+        self.messages.error.assert_not_called()

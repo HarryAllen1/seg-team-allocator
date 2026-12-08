@@ -1,4 +1,5 @@
 from decimal import Decimal
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -8,6 +9,7 @@ from allocations.services.cohort_store import (
     STAFF_ACCOUNT_REASON,
     USERNAME_IN_USE_REASON,
     add_to_project,
+    save_marks,
     save_students,
 )
 from allocations.services.csv_import import parse_cohort_csv
@@ -70,6 +72,16 @@ class SaveStudentsTests(TestCase):
         rows = '\n'.join(f'F{i},L{i},s{i}@x.ac.uk' for i in range(40000))
         saved = save_students(parse_cohort_csv(f'first_name,last_name,email\n{rows}\n'.encode()))
         self.assertEqual((saved.created, saved.updated), (40000, 0))
+
+
+class SaveMarksTests(TestCase):
+    def test_an_invalid_marks_result_is_refused(self):
+        before = list(User.objects.values_list('pk', 'c_score'))
+
+        with self.assertRaisesMessage(ValueError, 'Refusing to save marks that failed validation.'):
+            save_marks(SimpleNamespace(is_valid=False))
+
+        self.assertEqual(list(User.objects.values_list('pk', 'c_score')), before)
 
 
 class SavedEmailsAndProjectTests(TestCase):

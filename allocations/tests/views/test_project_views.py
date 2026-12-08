@@ -1,10 +1,15 @@
 import csv
 from io import StringIO
+from types import SimpleNamespace
+from unittest.mock import patch
 
+from django.contrib import messages
+from django.contrib.messages import get_messages
 from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import Project, ProjectTeam
+from allocations.services.project_rules import default_rule_config
 from allocations.services.team_names import team_names
 from allocations.tests.helpers import (
     STUDENT_NAMES,
@@ -562,3 +567,106 @@ class StudentProjectAccessTestCase(TestCase):
         self.assertIn(self.student, choices)
         self.assertNotIn(self.staff, choices)
         self.assertNotIn(superuser, choices)
+
+
+class ProjectUpdateInvalidTest(TestCase):
+
+    # line 132: invalid name re-renders the detail page
+    def test_invalid_project_update_rerenders_detail_with_form_errors(self):
+        staff = create_staff()
+        project = Project.objects.create(name='Original name', created_by=staff)
+        self.client.force_login(staff)
+
+        response = self.client.post(reverse('project_update', args=[project.pk]), {'name': ''})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'projects/project_detail.html')
+        self.assertTrue(response.context['project_form'].errors)
+        project.refresh_from_db()
+        self.assertEqual(project.name, 'Original name')
+
+
+class ProjectAssignTeamsMessagesTest(TestCase):
+
+    def setUp(self):
+        self.creator = create_staff()
+        self.members = [create_user(f'member{index}') for index in range(4)]
+        self.project = Project.objects.create(
+            name='Research project', created_by=self.creator, allocation_rules=default_rule_config(),
+        )
+        self.project.members.add(*self.members)
+        self.client.force_login(self.creator)
+        self.url = reverse('project_assign_teams', args=[self.project.pk])
+
+    def fake_run(self, **overrides):
+        fields = {
+            'succeeded': True,
+            'error': None,
+            'allocation': {'Team 1': [{'email': member.email} for member in self.members]},
+            'evaluation': None,
+            'warnings': [],
+            'search_limited': False,
+        }
+        fields.update(overrides)
+        return SimpleNamespace(**fields)
+
+    def post_with_run(self, run):
+        with patch('allocations.views.project_views.run_project_allocation', return_value=run):
+            response = self.client.post(self.url)
+        self.assertRedirects(
+            response, reverse('project_detail', args=[self.project.pk]), fetch_redirect_response=False,
+        )
+        return [(message.level, str(message)) for message in get_messages(response.wsgi_request)]
+
+    # line 184: a student who created the project cannot assign once rules are set
+    def test_student_creator_cannot_assign_teams_when_rules_are_set(self):
+        student = create_user('student_creator')
+        self.assertTrue(student.is_student)
+        project = Project.objects.create(
+            name='Student project', created_by=student, allocation_rules=default_rule_config(),
+        )
+        project.members.add(*self.members)
+        self.client.force_login(student)
+
+        response = self.client.post(reverse('project_assign_teams', args=[project.pk]))
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(project.teams.exists())
+
+    # line 203: evaluation breaks a hard condition
+    def test_hard_condition_violation_is_reported(self):
+        evaluation = SimpleNamespace(is_valid=False, soft_results=[])
+
+        notes = self.post_with_run(self.fake_run(evaluation=evaluation))
+
+        self.assertIn(
+            (messages.ERROR, 'The allocation breaks a hard condition. Review the teams before using them.'),
+            notes,
+        )
+
+    def test_soft_rule_issues_are_counted_and_reported(self):
+        evaluation = SimpleNamespace(
+            is_valid=True,
+            soft_results=[SimpleNamespace(violations=['a', 'b']), SimpleNamespace(violations=['c'])],
+        )
+
+        notes = self.post_with_run(self.fake_run(evaluation=evaluation))
+
+        warning = 'The teams have 1 warning(s) across 1 rule(s). Open Warnings on this page to see them.'
+        self.assertIn((messages.WARNING, warning), notes)
+        self.assertFalse(any('hard condition' in text for _, text in notes))
+
+    # line 210: allocator search limit
+    def test_search_limit_is_reported(self):
+        notes = self.post_with_run(self.fake_run(search_limited=True))
+
+        self.assertIn((messages.WARNING, 'The allocator reached its search limit.'), notes)
+
+    def test_clean_run_reports_no_warnings(self):
+        self.project.allocation_rules['rules']['ethnicity']['mode'] = 'ignore'
+        self.project.save()
+        evaluation = SimpleNamespace(is_valid=True, soft_results=[SimpleNamespace(violations=[])])
+
+        notes = self.post_with_run(self.fake_run(evaluation=evaluation))
+
+        self.assertEqual([level for level, _ in notes], [messages.SUCCESS])

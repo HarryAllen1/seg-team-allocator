@@ -77,3 +77,7 @@ class TeamModelTestCase(TestCase):
         user.gender = 0
         with self.assertRaises(ValidationError):
             user.full_clean()
+            
+    def test_str_returns_name(self):
+        team = Team.objects.create(name='Team Alpha')
+        self.assertEqual(str(team), 'Team Alpha')

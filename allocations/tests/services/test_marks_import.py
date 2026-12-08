@@ -108,6 +108,21 @@ class RejectedMarksFileTests(unittest.TestCase):
     def test_every_problem_is_reported_not_just_the_first(self):
         r = parse_marks_csv(marks_of('A A,,10', 'B B,b@x.ac.uk,999', 'C C,c@x.ac.uk,'))
         self.assertEqual(len(r.errors), 3)
+        
+    def test_file_of_only_delimiters_is_reported_empty(self):
+        # Not blank after .strip(), but every cell is empty, so there is no header row.
+        result = parse_marks_csv(b',,,\n,,,\n')
+        self.assertFalse(result.is_valid)
+        self.assertEqual([e.message for e in result.errors], ['The marks file is empty.'])
+
+    def test_header_with_unnamed_column_is_an_error(self):
+        # The trailing comma gives a third column with no name.
+        result = parse_marks_csv(b'email,c-score,\nada@example.com,75,\n')
+        self.assertFalse(result.is_valid)
+        self.assertIn(
+            'A column has no name in the header row.',
+            [e.message for e in result.errors],
+        )
 
 
 class HostileMarksFileTests(unittest.TestCase):

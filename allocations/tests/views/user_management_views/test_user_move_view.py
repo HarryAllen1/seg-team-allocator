@@ -1,7 +1,10 @@
+from unittest.mock import patch
+
 from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import ProjectTeam, User
+from allocations.services.amendments import AmendmentError
 from allocations.tests.helpers import create_superuser, create_user, messages_in
 from allocations.tests.team_helpers import (
     create_project,
@@ -153,6 +156,17 @@ class UserMoveTestCase(TestCase):
         response = self.client.get(reverse('user_move', kwargs={'user_id': student.id}))
         self.assertContains(response, 'card bg-success ', count=2)
         self.assertContains(response, 'card bg-danger ', count=1)
+
+    def test_move_rejected_by_the_amendment_is_not_saved_and_shows_the_error(self):
+        student = self.full.members.first()
+        with patch(
+            'allocations.views.user_management_views.amend_allocation',
+            side_effect=AmendmentError('That move is not allowed.'),
+        ):
+            response = self.move(student, self.small)
+
+        self.assertEqual(student.project_teams.get(), self.full)
+        self.assertIn('That move is not allowed.', messages_in(response))
 
 
 class UserAddToTeamTestCase(TestCase):
