@@ -251,8 +251,8 @@ class ConfiguredAllocationTests(SimpleTestCase):
             ('ethnicity', {'aim': 'diversity', 'min_categories': 2},
              f"{RULE_LABELS['ethnicity']} diversity (at least 2 disclosed categories)"),
             ('ethnicity', {'aim': 'diversity', 'min_categories': 2, 'max_per_category': 1},
-             f"{RULE_LABELS['ethnicity']} diversity "
-             '(at least 2 disclosed categories, at most 1 students per category)'),
+            (f"{RULE_LABELS['ethnicity']} diversity "
+             '(at least 2 disclosed categories, at most 1 students per category)'),),
         )
         for key, rule, expected in cases:
             with self.subTest(key=key, rule=rule):

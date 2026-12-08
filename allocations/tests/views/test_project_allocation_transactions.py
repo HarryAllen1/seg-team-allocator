@@ -161,9 +161,11 @@ class RetryProjectWriteTests(SimpleTestCase):
     def test_lock_errors_are_raised_when_retrying_is_not_possible(self):
         view = Mock(side_effect=locked_error())
 
-        with patch(f'{MODULE}.connection', SimpleNamespace(vendor='postgresql', in_atomic_block=False)):
-            with self.assertRaises(OperationalError):
-                retry_project_write(view)(self.request, 1)
+        with (
+            patch(f'{MODULE}.connection', SimpleNamespace(vendor='postgresql', in_atomic_block=False)),
+            self.assertRaises(OperationalError),
+        ):
+            retry_project_write(view)(self.request, 1)
 
         view.assert_called_once()
 

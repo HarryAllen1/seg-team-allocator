@@ -3,6 +3,7 @@ from django.test import TestCase
 from allocations.models import ProjectTeam
 from allocations.policies.adapters import STUDENT_FIELDS
 from allocations.services.team_status import (
+    TeamStatus,
     check_adding,
     current_allocation,
     team_statuses,
@@ -80,3 +81,9 @@ class CheckAddingTestCase(TestCase):
         team = create_team('alpha', 4)
         check_adding(create_user('late'), 'alpha', project_teams())
         self.assertEqual(ProjectTeam.objects.get(pk=team.pk).members.count(), 4)
+        
+    def test_a_team_that_was_not_evaluated_has_no_state_or_label(self):
+        team = create_team('alpha', 6)
+        status = TeamStatus(team, hard_problems=['too big'], evaluated=False)
+        self.assertIsNone(status.state)
+        self.assertIsNone(status.label)
