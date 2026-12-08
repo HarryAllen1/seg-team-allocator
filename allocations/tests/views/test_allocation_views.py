@@ -98,7 +98,7 @@ class AllocationsPageTestCase(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, 'card bg-danger ', count=1)
         self.assertContains(response, 'Breaks a hard rule')
-        self.assertContains(response, 'alpha has 6 students; Teams must have no more than 5')
+        self.assertContains(response, 'alpha has 6 students; teams must have no more than 5.')
 
     def test_team_that_is_too_small_is_red(self):
         self.create_team('alpha', 3)
@@ -131,7 +131,7 @@ class AllocationsPageTestCase(TestCase):
             with self.subTest(url=url):
                 response = self.client.get(url)
                 self.assertContains(response, 'card bg-danger ', count=1)
-                self.assertContains(response, 'beta has 3 students; Teams must have no more than 2')
+                self.assertContains(response, 'beta has 3 students; teams must have no more than 2')
                 self.assertNotContains(response, 'alpha has 2 students')
 
     def test_members_are_links_to_their_user_page(self):
