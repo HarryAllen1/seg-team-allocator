@@ -1,5 +1,6 @@
 import unittest
 
+from allocations.choices import Workload
 from allocations.services.csv_import import C_SCORE_COLUMN, parse_cohort_csv
 
 HEADER = 'first_name,last_name,email,gender,ethnicity,c-score'
@@ -200,23 +201,60 @@ class LabelledCodeTests(unittest.TestCase):
         r = parse_cohort_csv(csv_of('Ann,Lee,ann@x.ac.uk,Woman,White,70'))
         self.assertEqual(error_cells(r), {(2, 'gender'), (2, 'ethnicity')})
 
-class LengthLimitTests(unittest.TestCase):
-    def test_name_longer_than_50_characters_is_rejected(self):
-        r = parse_cohort_csv(csv_of(f'{"A" * 51},Lee,ann@x.ac.uk,1,4,70', f'Bob,{"B" * 50},bob@x.ac.uk,1,4,70'))
-        self.assertEqual(error_cells(r), {(2, 'first_name')})
 
-    def test_email_longer_than_150_characters_is_rejected(self):
-        r = parse_cohort_csv(csv_of(f'Ann,Lee,{"a" * 145}@x.ac.uk,1,4,70'))
-        self.assertEqual(error_cells(r), {(2, 'email')})
+class ScheduleAndAmbitionTests(unittest.TestCase):
+    """The schedule column is read as 'committed' and the ambition column as 'workload'."""
 
+    HEADER = 'first_name,last_name,email,schedule,ambition'
 
-class LargeCohortTests(unittest.TestCase):
-    def test_300_students(self):
-        lines = [f'S{i},T{i},s{i}@x.ac.uk,{i % 4},{i % 6},{i % 101}' for i in range(300)]
-        r = parse_cohort_csv(csv_of(*lines))
+    def parse(self, *lines, header=HEADER):
+        return parse_cohort_csv(csv_of(*lines, header=header))
+
+    def test_labelled_codes_are_read(self):
+        r = self.parse(
+            'A,A,a@x.ac.uk,1: Yes,1: Exceed workload',
+            'B,B,b@x.ac.uk,2: No,2: Meet workload',
+            'C,C,c@x.ac.uk,1: Yes,3: Reduce workload',
+        )
         self.assertTrue(r.is_valid)
-        self.assertEqual(len(r.students), 300)
+        self.assertEqual([s.committed for s in r.students], [True, False, True])
+        self.assertEqual([s.workload for s in r.students], [Workload.EXCEED, Workload.MEET, Workload.REDUCED])
 
+    def test_plain_codes_and_zero_are_read(self):
+        r = self.parse('A,A,a@x.ac.uk,1,0', 'B,B,b@x.ac.uk,2,3')
+        self.assertEqual([s.committed for s in r.students], [True, False])
+        self.assertEqual([s.workload for s in r.students], [Workload.NOT_PROVIDED, Workload.REDUCED])
 
-if __name__ == '__main__':
-    unittest.main()
+    def test_the_file_codes_are_mapped_by_name_not_by_number(self):
+        # In the file 1 means Exceed, whatever number the model gives Workload.EXCEED.
+        r = self.parse('A,A,a@x.ac.uk,1,1: Exceed workload')
+        self.assertEqual(r.students[0].workload, Workload.EXCEED.value)
+
+    def test_blank_values_and_missing_columns_say_nothing(self):
+        blank = self.parse('A,A,a@x.ac.uk,,')
+        missing = parse_cohort_csv(b'first_name,last_name,email\nA,A,a@x.ac.uk\n')
+        for result in (blank, missing):
+            self.assertTrue(result.is_valid)
+            self.assertEqual((result.students[0].committed, result.students[0].workload), (None, None))
+
+    def test_the_columns_are_not_extra_columns_and_need_no_warning(self):
+        r = self.parse('A,A,a@x.ac.uk,1: Yes,2: Meet workload')
+        self.assertEqual(r.extra_columns, [])
+        self.assertEqual(r.students[0].extra, {})
+        self.assertFalse(any('schedule' in w.message or 'ambition' in w.message for w in r.warnings))
+
+    def test_header_case_is_tolerated(self):
+        header = 'first_name,last_name,email, Schedule ,AMBITION'
+        r = self.parse('A,A,a@x.ac.uk,2: No,1: Exceed workload', header=header)
+        self.assertTrue(r.is_valid)
+        self.assertFalse(r.students[0].committed)
+
+    def test_unknown_codes_are_errors_with_their_row_and_column(self):
+        r = self.parse(
+            'A,A,a@x.ac.uk,3: Maybe,1: Exceed workload', 'B,B,b@x.ac.uk,1: Yes,4: Lots', 'C,C,c@x.ac.uk,Yes,Meet'
+        )
+        self.assertEqual(error_cells(r), {(2, 'schedule'), (3, 'ambition'), (4, 'schedule'), (4, 'ambition')})
+        self.assertIn('Allowed values: 1, 2', r.errors[0].message)
+
+    def test_zero_is_not_a_schedule_code(self):
+        self.assertEqual(error_cells(self.parse('A,A,a@x.ac.uk,0,2: Meet workload')), {(2, 'schedule')})

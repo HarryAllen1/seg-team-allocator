@@ -35,6 +35,7 @@
         <a class="btn btn-outline-secondary" href="{% url 'project_allocation_settings' project.id %}">Allocation settings</a>
       {% endif %}
       <a class="btn btn-outline-primary" href="{% url 'project_add_users' project.id %}">Add users</a>
+      <a class="btn btn-outline-primary" href="{% url 'project_import_cohort' project.id %}">Import students</a>
       {% if has_teams %}
         <a class="btn btn-outline-primary" href="{% url 'export_project_allocation' project.id %}">Download CSV</a>
       {% endif %}

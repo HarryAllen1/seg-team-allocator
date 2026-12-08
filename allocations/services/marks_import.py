@@ -1,47 +1,18 @@
-"""Marks CSV parsing, and joining marks to the students of a registrations file.
-
-Like csv_import.py this module has no Django or database code. The input is the
-raw bytes of the uploaded marks file; the output is a ``MarksResult``. Joining
-the marks to a registrations import is a second, equally database-free step
-(``merge_marks``).
-
-Design decisions (copy these into your README / report):
-
-1. The marks file needs an ``email`` and a ``c-score`` column. ``name`` is
-   accepted but never used: a student's name always comes from the
-   registrations file, so there is one source of truth and no file can rename
-   a student.
-2. Students are matched on email address only, ignoring case and surrounding
-   spaces, because email is the one value that identifies a student.
-3. Problems in the marks file reject the whole upload, exactly like problems
-   in the registrations file: blank or invalid email, duplicate email, a blank
-   or non-integer or out-of-range c-score, a wrong number of fields. Every
-   problem is reported with its row number.
-4. A student who is in the registrations file but not in the marks file is
-   still imported (and allocated), with no c-score. They are listed after the
-   import so the user can add them to the marks file and upload again.
-5. A student who is in the marks file but not in the registrations file is
-   ignored. They are not created and not allocated. They are listed after the
-   import, so the user can see that those marks were not used.
-6. If the registrations file also has a c-score for a student, the marks file
-   wins when it has a mark for that student, and a warning says so.
-"""
+"""Marks CSV parsing, and joining marks to the students of a registrations file."""
 
 from __future__ import annotations
 
-import csv
-import io
 from dataclasses import dataclass, field
 
-from allocations.services.csv_import import (
+from allocations.services.csv_import import ImportResult, StudentRow
+from allocations.services.csv_reading import (
     C_SCORE_COLUMN,
-    HEADER_ALIASES,
     ImportIssue,
-    ImportResult,
-    _c_score,
-    _decode,
-    _detect_dialect,
-    _email,
+    check_column_names,
+    normalise_header,
+    parse_c_score,
+    parse_email,
+    read_csv_table,
 )
 
 NAME_COLUMN = 'name'
@@ -56,6 +27,7 @@ class MarkRow:
     name: str
     email: str
     c_score: int
+    source: str = ''  # the name of the file the mark came from, set when several files are combined
 
 
 @dataclass
@@ -74,7 +46,7 @@ class MergeReport:
     """What happened when the marks were joined to the registered students."""
 
     matched: int = 0
-    missing_marks: list = field(default_factory=list)  # StudentRow: registered, but no c-score
+    missing_marks: list[StudentRow] = field(default_factory=list)  # registered, but no c-score
     unused_marks: list[MarkRow] = field(default_factory=list)  # marked, but not registered
 
 
@@ -82,24 +54,16 @@ def parse_marks_csv(raw: bytes | str) -> MarksResult:
     """Parse and validate a marks file. Never raises for bad content."""
     result = MarksResult()
 
-    text = _decode(raw, result)
-    if text is None:
+    table = read_csv_table(raw, result.errors, 'The marks file is empty.')
+    if table is None:
         return result
-    if not text.strip():
-        result.errors.append(ImportIssue('The marks file is empty.'))
-        return result
+    header, data_rows, first_row_number = table
 
-    rows = list(csv.reader(io.StringIO(text, newline=''), _detect_dialect(text)))
-    header_index = next((i for i, r in enumerate(rows) if any(c.strip() for c in r)), None)
-    if header_index is None:
-        result.errors.append(ImportIssue('The marks file is empty.'))
-        return result
-
-    columns = _validate_marks_header(rows[header_index], result)
+    columns = _validate_marks_header(header, result)
     if columns is None:
         return result
 
-    _validate_marks_rows(rows[header_index + 1 :], header_index + 2, columns, result)
+    _validate_marks_rows(data_rows, first_row_number, columns, result)
 
     if not result.marks and result.is_valid:
         result.errors.append(ImportIssue('The marks file has a header but no rows.'))
@@ -145,27 +109,9 @@ def merge_marks(registrations: ImportResult, marks: MarksResult) -> MergeReport:
 # --------------------------------------------------------------------------
 
 
-def _normalise_marks_header(name: str) -> str:
-    cleaned = name.strip().lstrip('﻿')
-    lowered = cleaned.lower()
-    if lowered in MARKS_KNOWN_COLUMNS:
-        return lowered
-    return HEADER_ALIASES.get(lowered, cleaned)
-
-
 def _validate_marks_header(header: list[str], result: MarksResult) -> list[str] | None:
-    columns = [_normalise_marks_header(h) for h in header]
-    ok = True
-
-    seen: set[str] = set()
-    for col in columns:
-        if not col:
-            result.errors.append(ImportIssue('A column has no name in the header row.', row=1))
-            ok = False
-        elif col.lower() in seen:
-            result.errors.append(ImportIssue(f"Column '{col}' appears more than once.", row=1, column=col))
-            ok = False
-        seen.add(col.lower())
+    columns = [normalise_header(h, MARKS_KNOWN_COLUMNS) for h in header]
+    ok = check_column_names(columns, result.errors)
 
     missing = [c for c in MARKS_REQUIRED_COLUMNS if c not in columns]
     if missing:
@@ -186,7 +132,9 @@ def _validate_marks_header(header: list[str], result: MarksResult) -> list[str] 
     return columns
 
 
-def _validate_marks_rows(data_rows: list[list[str]], first_row_number: int, columns: list[str], result: MarksResult) -> None:
+def _validate_marks_rows(
+    data_rows: list[list[str]], first_row_number: int, columns: list[str], result: MarksResult
+) -> None:
     first_row_of_email: dict[str, int] = {}
     blank_lines = 0
 
@@ -206,17 +154,19 @@ def _validate_marks_rows(data_rows: list[list[str]], first_row_number: int, colu
             )
             continue
 
-        values = dict(zip(columns, (c.strip() for c in cells)))
+        values = dict(zip(columns, (c.strip() for c in cells), strict=True))
         errors_before = len(result.errors)
 
-        email = _email(values[EMAIL_COLUMN], row_number, first_row_of_email, result)
+        email = parse_email(values[EMAIL_COLUMN], row_number, first_row_of_email, result.errors)
         if values[C_SCORE_COLUMN] == '':
             result.errors.append(
-                ImportIssue("'c-score' is blank. Remove the row, or add the mark.", row=row_number, column=C_SCORE_COLUMN)
+                ImportIssue(
+                    "'c-score' is blank. Remove the row, or add the mark.", row=row_number, column=C_SCORE_COLUMN
+                )
             )
             c_score = None
         else:
-            c_score = _c_score(values, row_number, result)
+            c_score = parse_c_score(values, row_number, result.errors)
 
         if len(result.errors) > errors_before:
             continue

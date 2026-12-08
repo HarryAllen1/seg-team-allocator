@@ -1,79 +1,46 @@
-"""Cohort CSV parsing and validation.
-
-This module is deliberately free of Django and database code: it takes the raw
-bytes of an uploaded file and returns an ``ImportResult``. Saving to the
-database is a separate step (see ``save_students`` in ``cohort_store.py``).
-
-Design decisions (copy these into your README / report):
-
-1. Structural problems reject the whole file: empty file, undecodable file,
-   missing ``first_name`` / ``last_name`` / ``email`` column, duplicate column
-   names, or no student rows.
-2. Row-level errors (blank or too long name or email, malformed or duplicate
-   email, gender/ethnicity code outside the allowed set, non-integer or
-   out-of-range c-score, wrong number of fields) make the import invalid.
-   The save step adds one more: an email that belongs to a staff account. Nothing is
-   imported, but *every* problem is reported with its row number and column,
-   so staff can fix the file in one pass. No student is ever silently dropped.
-3. Harmless differences are tolerated and reported as warnings:
-   - leading/trailing whitespace is trimmed and emails are lower-cased;
-   - a missing ``gender`` / ``ethnicity`` column, or a blank value, is read as
-     0 ("not provided");
-   - gender and ethnicity may be a plain code (``2``) or the labelled form used
-     in the supplied data (``2: Man``); only the number before the colon counts;
-   - a missing ``c-score`` column, or a blank value, is read as None, which
-     means "this file does not give a c-score". Saving never overwrites an
-     existing c-score with None, and a separate marks file (see
-     marks_import.py) can supply the scores. Whether a missing score matters is
-     decided later by any policy that needs one;
-   - completely blank lines are skipped;
-   - ``c_score`` / ``c score`` are accepted as aliases for ``c-score``.
-4. Any other column is read, as text, into ``StudentRow.extra`` and is never
-   an error. The User model has no field for them yet, so the save step does
-   not store them and the upload page says so.
-"""
+"""Cohort CSV parsing and validation."""
 
 from __future__ import annotations
 
-import csv
-import io
-import re
 from dataclasses import dataclass, field
+
+from allocations.choices import Ethnicity, Gender, Workload
+from allocations.services.csv_reading import (
+    C_SCORE_COLUMN,
+    HEADER_ALIASES,
+    ImportIssue,
+    check_column_names,
+    int_or_none,
+    normalise_header,
+    parse_c_score,
+    parse_email,
+    read_csv_table,
+)
 
 REQUIRED_COLUMNS = ('first_name', 'last_name', 'email')
 GENDER_COLUMN = 'gender'
 ETHNICITY_COLUMN = 'ethnicity'
-C_SCORE_COLUMN = 'c-score'
-KNOWN_COLUMNS = REQUIRED_COLUMNS + (GENDER_COLUMN, ETHNICITY_COLUMN, C_SCORE_COLUMN)
+SCHEDULE_COLUMN = 'schedule'
+AMBITION_COLUMN = 'ambition'
+KNOWN_COLUMNS = (
+    *REQUIRED_COLUMNS,
+    GENDER_COLUMN,
+    ETHNICITY_COLUMN,
+    C_SCORE_COLUMN,
+    SCHEDULE_COLUMN,
+    AMBITION_COLUMN,
+)
 
-GENDER_CODES = {0: 'Not provided', 1: 'Woman', 2: 'Man', 3: 'Other/Non-binary'}
-ETHNICITY_CODES = {
-    0: 'Not provided',
-    1: 'Asian, or Asian British',
-    2: 'Black, Black British, Caribbean, or African',
-    3: 'Mixed, or multiple ethnic groups',
-    4: 'White',
-    5: 'Other ethnic group',
-}
-C_SCORE_MIN, C_SCORE_MAX = 0, 100
+# The codes the files may use are the model's own choices, so the two can never disagree.
+GENDER_CODES = {choice.value: choice.label for choice in Gender}
+ETHNICITY_CODES = {choice.value: choice.label for choice in Ethnicity}
+# The codes of the schedule column ('1: Yes', '2: No') and what they mean for User.committed.
+SCHEDULE_CODES = {1: True, 2: False}
+# The codes of the ambition column, mapped to the model's choices by name so that the numbering
+# of Workload in the model can never be mixed up with the numbering used in the file.
+AMBITION_CODES = {0: Workload.NOT_PROVIDED, 1: Workload.EXCEED, 2: Workload.MEET, 3: Workload.REDUCED}
 # Limits of the User model: names are 50 characters, and the email is also used as the username (150).
 MAX_NAME_LENGTH = 50
-MAX_EMAIL_LENGTH = 150
-
-HEADER_ALIASES = {'c_score': C_SCORE_COLUMN, 'c score': C_SCORE_COLUMN, 'cscore': C_SCORE_COLUMN}
-
-# Deliberately simple: something@something.tld, no spaces.
-_EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-
-
-@dataclass(frozen=True)
-class ImportIssue:
-    """A problem or note about the file. ``row`` is the spreadsheet row
-    number (the header is row 1), or None for file-level issues."""
-
-    message: str
-    row: int | None = None
-    column: str | None = None
 
 
 @dataclass
@@ -85,7 +52,10 @@ class StudentRow:
     gender: int = 0
     ethnicity: int = 0
     c_score: int | None = None
+    committed: bool | None = None  # from 'schedule'; None means the file does not say
+    workload: int | None = None  # a Workload value, from 'ambition'; None means the file does not say
     extra: dict = field(default_factory=dict)
+    source: str = ''  # the name of the file the row came from, set when several files are combined
 
 
 @dataclass
@@ -108,24 +78,16 @@ def parse_cohort_csv(raw: bytes | str, scores_come_from_marks_file: bool = False
     """
     result = ImportResult()
 
-    text = _decode(raw, result)
-    if text is None:
+    table = read_csv_table(raw, result.errors, 'The file is empty.')
+    if table is None:
         return result
-    if not text.strip():
-        result.errors.append(ImportIssue('The file is empty.'))
-        return result
+    header, data_rows, first_row_number = table
 
-    rows = list(csv.reader(io.StringIO(text, newline=''), _detect_dialect(text)))
-    header_line_index = next((i for i, r in enumerate(rows) if any(c.strip() for c in r)), None)
-    if header_line_index is None:
-        result.errors.append(ImportIssue('The file is empty.'))
-        return result
-
-    columns = _validate_header(rows[header_line_index], result, scores_come_from_marks_file)
+    columns = _validate_header(header, result, scores_come_from_marks_file)
     if columns is None:
         return result
 
-    _validate_rows(rows[header_line_index + 1 :], header_line_index + 2, columns, result)
+    _validate_rows(data_rows, first_row_number, columns, result)
 
     if not result.students and result.is_valid:
         result.errors.append(ImportIssue('The file has a header but no student rows.'))
@@ -133,58 +95,17 @@ def parse_cohort_csv(raw: bytes | str, scores_come_from_marks_file: bool = False
 
 
 # --------------------------------------------------------------------------
-# Decoding and header handling
+# Header handling
 # --------------------------------------------------------------------------
 
 
-def _decode(raw: bytes | str, result: ImportResult) -> str | None:
-    if isinstance(raw, str):
-        return raw.lstrip('﻿')
-    try:
-        return raw.decode('utf-8-sig')  # also strips an Excel BOM
-    except UnicodeDecodeError:
-        result.errors.append(
-            ImportIssue(
-                'The file is not valid UTF-8 text. In Excel, use '
-                "'Save As > CSV UTF-8 (Comma delimited)' and upload again."
-            )
-        )
-        return None
+def _validate_header(
+    header: list[str], result: ImportResult, scores_come_from_marks_file: bool = False
+) -> list[str] | None:
+    columns = [normalise_header(h, KNOWN_COLUMNS) for h in header]
+    ok = check_column_names(columns, result.errors)
 
-
-def _detect_dialect(text: str):
-    """Comma by default; also accept semicolons or tabs (common from European Excel)."""
-    first_line = next((ln for ln in text.splitlines() if ln.strip()), '')
-    counts = {d: first_line.count(d) for d in (',', ';', '\t')}
-    best = max(counts, key=counts.get)
-
-    class _Dialect(csv.excel):
-        delimiter = best if counts[best] > 0 else ','
-
-    return _Dialect
-
-
-def _normalise_header(name: str) -> str:
-    cleaned = name.strip().lstrip('﻿')
-    lowered = cleaned.lower()
-    if lowered in KNOWN_COLUMNS:
-        return lowered
-    return HEADER_ALIASES.get(lowered, cleaned)
-
-
-def _validate_header(header: list[str], result: ImportResult, scores_come_from_marks_file: bool = False) -> list[str] | None:
-    columns = [_normalise_header(h) for h in header]
-    ok = True
-
-    seen: set[str] = set()
-    for original, col in zip(header, columns):
-        if not col:
-            result.errors.append(ImportIssue('A column has no name in the header row.', row=1))
-            ok = False
-        elif col.lower() in seen:
-            result.errors.append(ImportIssue(f"Column '{col}' appears more than once.", row=1, column=col))
-            ok = False
-        seen.add(col.lower())
+    for original in header:
         if original.strip().lower() in HEADER_ALIASES:
             result.warnings.append(ImportIssue(f"Column '{original.strip()}' was read as '{C_SCORE_COLUMN}'.", row=1))
 
@@ -224,7 +145,7 @@ def _validate_rows(data_rows: list[list[str]], first_row_number: int, columns: l
     first_row_of_email: dict[str, int] = {}
     blank_lines = 0
     lowered_emails = 0
-    blank_defaults = {GENDER_COLUMN: 0, ETHNICITY_COLUMN: 0, C_SCORE_COLUMN: 0}  # blank cells defaulted
+    blank_defaults = {GENDER_COLUMN: 0, ETHNICITY_COLUMN: 0, C_SCORE_COLUMN: 0}  # blank cells that were defaulted
 
     for offset, cells in enumerate(data_rows):
         row_number = first_row_number + offset
@@ -242,21 +163,23 @@ def _validate_rows(data_rows: list[list[str]], first_row_number: int, columns: l
             )
             continue
 
-        values = dict(zip(columns, (c.strip() for c in cells)))
+        values = dict(zip(columns, (c.strip() for c in cells), strict=True))
         errors_before = len(result.errors)
 
         first_name = _required_text(values, 'first_name', row_number, result)
         last_name = _required_text(values, 'last_name', row_number, result)
-        email = _email(values['email'], row_number, first_row_of_email, result)
+        email = parse_email(values['email'], row_number, first_row_of_email, result.errors)
         if email and email != values['email']:
             lowered_emails += 1
 
         gender = _code(values, GENDER_COLUMN, GENDER_CODES, row_number, result)
         ethnicity = _code(values, ETHNICITY_COLUMN, ETHNICITY_CODES, row_number, result)
-        c_score = _c_score(values, row_number, result)
+        c_score = parse_c_score(values, row_number, result.errors)
+        schedule = _code(values, SCHEDULE_COLUMN, SCHEDULE_CODES, row_number, result, blank=None)
+        ambition = _code(values, AMBITION_COLUMN, AMBITION_CODES, row_number, result, blank=None)
 
         if len(result.errors) > errors_before:
-            continue  # row is invalid; do not build a StudentRow for it
+            continue  # the row is invalid, so do not build a StudentRow for it
 
         for col in (GENDER_COLUMN, ETHNICITY_COLUMN, C_SCORE_COLUMN):
             if col in values and values[col] == '':
@@ -272,6 +195,8 @@ def _validate_rows(data_rows: list[list[str]], first_row_number: int, columns: l
                 gender=gender,
                 ethnicity=ethnicity,
                 c_score=c_score,
+                committed=None if schedule is None else SCHEDULE_CODES[schedule],
+                workload=None if ambition is None else AMBITION_CODES[ambition].value,
                 extra=extra,
             )
         )
@@ -290,74 +215,25 @@ def _required_text(values: dict, column: str, row: int, result: ImportResult) ->
     return value
 
 
-def _email(raw: str, row: int, seen: dict[str, int], result: ImportResult) -> str:
-    if not raw:
-        result.errors.append(
-            ImportIssue("'email' is blank. Every student needs a unique email.", row=row, column='email')
-        )
-        return ''
-    if not _EMAIL_RE.match(raw):
-        result.errors.append(ImportIssue(f"'{raw}' is not a valid email address.", row=row, column='email'))
-        return ''
-    email = raw.lower()
-    if len(email) > MAX_EMAIL_LENGTH:
-        result.errors.append(
-            ImportIssue(f'Email is longer than {MAX_EMAIL_LENGTH} characters.', row=row, column='email')
-        )
-        return ''
-    if email in seen:
-        result.errors.append(
-            ImportIssue(f"Duplicate email '{email}' (first used on row {seen[email]}).", row=row, column='email')
-        )
-        return ''
-    seen[email] = row
-    return email
+def _code(
+    values: dict, column: str, allowed: dict, row: int, result: ImportResult, blank: int | None = 0
+) -> int | None:
+    """Read a coded column (gender, ethnicity, schedule, ambition). A missing or blank cell gives ``blank``.
 
-
-def _int_or_none(text: str) -> int | None:
-    try:
-        return int(text)
-    except ValueError:
-        return None
-
-
-def _code(values: dict, column: str, allowed: dict[int, str], row: int, result: ImportResult) -> int:
-    """Read a coded column (gender, ethnicity). Missing/blank means 0.
-
-    Both a plain code ('2') and the brief's labelled form ('2: Man',
-    '5 : Other ethnic group (e.g. Arab)') are accepted: only the number before
-    the colon is used, and the label after it is ignored.
+    Both a plain code ('2') and the labelled form used in the supplied data
+    ('2: Man', '5 : Other ethnic group (e.g. Arab)') are accepted: only the
+    number before the colon is used, and the label after it is ignored.
     """
     text = values.get(column, '')
     if text == '':
-        return 0
-    number = _int_or_none(text.split(':', 1)[0].strip())
+        return blank
+    number = int_or_none(text.split(':', 1)[0].strip())
     if number is None or number not in allowed:
         valid = ', '.join(str(k) for k in allowed)
         result.errors.append(
             ImportIssue(f"'{text}' is not a valid {column} code. Allowed values: {valid}.", row=row, column=column)
         )
-        return 0
-    return number
-
-
-def _c_score(values: dict, row: int, result: ImportResult) -> int | None:
-    text = values.get(C_SCORE_COLUMN, '')
-    if text == '':
-        return None
-    number = _int_or_none(text)
-    if number is None:
-        result.errors.append(ImportIssue(f"'{text}' is not a whole number.", row=row, column=C_SCORE_COLUMN))
-        return None
-    if not C_SCORE_MIN <= number <= C_SCORE_MAX:
-        result.errors.append(
-            ImportIssue(
-                f'c-score {number} is outside the allowed range {C_SCORE_MIN}-{C_SCORE_MAX}.',
-                row=row,
-                column=C_SCORE_COLUMN,
-            )
-        )
-        return None
+        return blank
     return number
 
 
