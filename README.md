@@ -31,8 +31,7 @@ Then open <http://127.0.0.1:8000/> and log in as `janedoe` (a superuser) or
 `johndoe` (a member of staff). Both have the password `Allocation123`.
 
 Students can create their own account from the home page. Student accounts can
-view and update only their own profile; cohort import and allocation export are
-restricted to superusers and staff.
+view and update only their own profile.
 
 During import, a row is skipped, with its reason in ``SaveResult.skipped``, and the rest of
 the file is still saved, if its email:
@@ -41,13 +40,10 @@ the file is still saved, if its email:
 - is not used by any account yet, but is already another account's username,
   which would clash with the new student's username.
 
-Superusers and staff can create projects from the Projects page. Students only
-see the projects they have been added to, and only students can be added as project
-members. A project detail page lists its assigned users; only its creator or a superuser can change
-its name, manage its members, assign or regenerate teams, or delete it. Team
-assignments are stored per project and use the existing allocation algorithm. Only
-the creator, superusers and project members can view project details; members see only their own
-team's roster, while the creator and superusers can see every team. User and cohort data remain global.
+Superusers and staff can create projects from the Projects page, where they choose the project's name and allocation rules. Students only see the projects they have been added to, and only students can be added as project members. A project detail page lists its assigned users; only its creator or a superuser can change its name, manage its members, assign or regenerate teams, or delete it. Team assignments are stored per project and follow that project's allocation settings. Only the creator, superusers and project members can view project details; members see only their own team's roster, while the creator and superusers can see every team. Cohort import is restricted to superusers and staff, and a project's teams can be exported as CSV by its creator or a superuser.
+
+Each project's allocation settings set the team size and, for gender, ethnicity, workload, commitment and C-score, whether a rule must be met, should be met where possible (in priority order), or is ignored. Team cards are green when every rule is met, amber when a soft rule is missed, red when a hard rule is broken and grey when missing answers mean a rule could not be fully checked. A Warnings box groups the problems by rule. Staff can move students between teams and place late students, and a project's creator or a superuser can import students into it from a CSV file.
+
 Generated teams use unique adjective-animal combinations.
 
 To try the student view, log in as any of the sample users created by `seed`
