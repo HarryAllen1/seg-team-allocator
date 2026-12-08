@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 
 from allocations.models import ProjectTeam
+from allocations.policies.adapters import student_to_dict
 from allocations.policies.evaluation import evaluate_policies
 from allocations.services.allocation_settings import AllocationSettings
 from allocations.services.amendments import AmendmentOutcome, violation_keys
@@ -10,8 +11,6 @@ from allocations.services.amendments import AmendmentOutcome, violation_keys
 # The rules saved teams are checked against, when moving students and on the allocations page.
 # They are the default allocation settings: team size is hard, gender and ethnicity are soft.
 POLICIES = AllocationSettings().to_policies()
-
-STUDENT_FIELDS = ('first_name', 'last_name', 'email', 'gender', 'ethnicity', 'c_score')
 
 TEAMS_PER_PAGE = 9
 
@@ -25,7 +24,7 @@ LABELS = {
 
 def student_dict(user):
     """Return a user as the dict the rule checks use."""
-    return {field: getattr(user, field) for field in STUDENT_FIELDS}
+    return student_to_dict(user)
 
 
 def current_allocation(teams):
@@ -36,17 +35,18 @@ def current_allocation(teams):
     }
 
 
-def check_adding(student, team_name, teams):
+def check_adding(student, team_name, teams, policies=None):
     """Check the rules as if a student with no team was added to a team.
 
     amend_allocation only moves students who are already in a team, so this
     gives the same kind of outcome for a student who is not in one.
     """
+    policies = POLICIES if policies is None else policies
     before = current_allocation(teams)
     after = {name: list(members) for name, members in before.items()}
     after[team_name].append(student_dict(student))
-    evaluation = evaluate_policies(POLICIES, after)
-    old_keys = violation_keys(evaluate_policies(POLICIES, before))
+    evaluation = evaluate_policies(policies, after)
+    old_keys = violation_keys(evaluate_policies(policies, before))
     added = [violation for key, violation in violation_keys(evaluation).items() if key not in old_keys]
     return AmendmentOutcome(after, evaluation, added)
 
@@ -87,9 +87,10 @@ class TeamStatus:
         return LABELS.get(self.state)
 
 
-def team_statuses(teams):
+def team_statuses(teams, policies=None):
     """Return a TeamStatus for each of the teams, checked against the rules."""
-    evaluation = evaluate_policies(POLICIES, current_allocation(teams))
+    policies = POLICIES if policies is None else policies
+    evaluation = evaluate_policies(policies, current_allocation(teams))
     statuses = {team.name: TeamStatus(team) for team in teams.prefetch_related('members')}
     for result in evaluation.results:
         for violation in result.violations:

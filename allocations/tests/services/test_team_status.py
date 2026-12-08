@@ -1,6 +1,7 @@
 from django.test import TestCase
 
 from allocations.models import ProjectTeam
+from allocations.policies.adapters import STUDENT_FIELDS
 from allocations.services.team_status import (
     check_adding,
     current_allocation,
@@ -30,7 +31,7 @@ class CurrentAllocationTestCase(TestCase):
         self.assertEqual(len(allocation['alpha']), 4)
         self.assertEqual(
             sorted(allocation['alpha'][0]),
-            ['c_score', 'email', 'ethnicity', 'first_name', 'gender', 'last_name'],
+            sorted(STUDENT_FIELDS),
         )
 
 

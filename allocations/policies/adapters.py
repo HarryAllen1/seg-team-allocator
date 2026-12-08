@@ -2,7 +2,7 @@
 
 from allocations.services.team_names import team_names
 
-STUDENT_FIELDS = ("first_name", "last_name", "email", "gender", "c_score", "ethnicity")
+STUDENT_FIELDS = ("first_name", "last_name", "email", "gender", "c_score", "ethnicity", "committed", "workload")
 
 
 def student_to_dict(student):

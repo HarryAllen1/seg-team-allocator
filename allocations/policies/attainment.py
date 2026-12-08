@@ -1,5 +1,15 @@
+from decimal import Decimal
+
 from allocations.policies.base import Policy, Violation
 
+
+def as_decimal(number):
+    """Return a number as a Decimal.
+
+    Band limits come from JSON as floats but c-scores are Decimals. A float like 69.99
+    is not exactly 69.99, so comparing the two directly gets the band edges wrong.
+    """
+    return Decimal(str(number))
 
 def known_scores(students):
     """Return the c-scores of the students who have one."""
@@ -42,3 +52,42 @@ class AttainmentSpreadPolicy(Policy):
                 spread - self.max_spread,
             )
         return None
+
+
+class AttainmentBandsPolicy(Policy):
+    """Each team should have at least one student from every c-score band."""
+
+    name = "Prior attainment bands"
+
+    def __init__(self, bands, is_hard=False, priority=1):
+        super().__init__(is_hard, priority)
+        self.bands = [(as_decimal(low), as_decimal(high)) for low, high in bands]
+
+    def evaluate(self, allocation):
+        result = super().evaluate(allocation)
+        for team_name, students in allocation.items():
+            if not known_scores(students):
+                result.notes.append(
+                    f"{team_name}: no students have a c-score, "
+                    f"so the mark bands could not be checked."
+                )
+
+        return result
+
+    def check_team(self, team_name, students):
+        scores = [as_decimal(score) for score in known_scores(students)]
+        if not scores:
+            return None
+        missing = [
+            (low, high) for low, high in self.bands
+            if not any(low <= score <= high for score in scores)
+        ]
+
+        if not missing:
+            return None
+        listed = ", ".join(f"{low} to {high}" for low, high in missing)
+        return Violation(
+            team_name,
+            f"{team_name} has no students in the mark band(s): {listed}.",
+            len(missing)
+            )
