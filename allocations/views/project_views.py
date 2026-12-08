@@ -17,6 +17,7 @@ from allocations.services.project_results import (
 )
 from allocations.services.return_to import page_to_return_to
 from allocations.services.team_status import TEAMS_PER_PAGE
+from allocations.services.team_warnings import warning_groups, warning_total
 from allocations.views.project_transactions import (
     ProjectAllocationState,
     project_write,
@@ -79,10 +80,12 @@ def _project_detail_context(project, user, *, project_form=None, members_form=No
     own_team = None
     statuses = ()
     unassigned_members = ()
+    groups = ()
     if is_creator:
         # Keep team creation order across pages.
         checked = project_team_statuses(project.teams.order_by('pk'), project.allocation_rules)
         statuses = Paginator(checked, TEAMS_PER_PAGE).get_page(pages.get('page'))
+        groups = warning_groups(project.teams.order_by('pk'), project.allocation_rules)
         without_team = project.members.exclude(
             pk__in=project.teams.values('members__pk'),
         ).order_by('first_name', 'last_name', 'id')
@@ -105,6 +108,8 @@ def _project_detail_context(project, user, *, project_form=None, members_form=No
         'member_count': project.members.count(),
         'team_count': project.teams.count(),
         'statuses': statuses,
+        'warning_groups': groups,
+        'warning_total': warning_total(groups),
         'own_team': own_team,
         'unassigned_members': unassigned_members,
     }
@@ -198,12 +203,15 @@ def project_assign_teams(request, project_id, *, notify):
 
     action = 'regenerated' if state.teams else 'assigned'
     notify(messages.SUCCESS, f'Teams have been {action} for this project.')
-    if run.evaluation is not None:
-        if not run.evaluation.is_valid:
-            notify(messages.ERROR, 'The allocation breaks a hard condition. Review the teams before using them.')
-        soft_issues = sum(len(result.violations) for result in run.evaluation.soft_results)
-        if soft_issues:
-            notify(messages.WARNING, f'{soft_issues} soft rule issue(s) could not be fully met.')
+    if run.evaluation is not None and not run.evaluation.is_valid:
+        notify(messages.ERROR, 'The allocation breaks a hard condition. Review the teams before using them.')
+    groups = warning_groups(project.teams.order_by('pk'), project.allocation_rules)
+    if groups:
+        notify(
+            messages.WARNING,
+            f'The teams have {warning_total(groups)} warning(s) across {len(groups)} rule(s). '
+            'Open Warnings on this page to see them.',
+        )
     if run.warnings:
         notify(messages.WARNING, f'The allocation has {len(run.warnings)} warning(s): {" ".join(run.warnings)}')
     if run.search_limited:

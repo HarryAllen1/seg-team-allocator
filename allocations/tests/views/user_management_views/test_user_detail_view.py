@@ -55,7 +55,7 @@ class UserDetailViewTestCase(SuperuserOnlyViewTests, TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, 'bg-danger bg-opacity-10')
         self.assertContains(response, 'Breaks a hard rule')
-        self.assertContains(response, 'alpha has 1 students')
+        self.assertContains(response, 'alpha has 1 students, needs 4 to 5.')
 
     def test_team_that_follows_the_rules_is_green(self):
         team = create_project_team(create_project(self.superuser), 'alpha', 4)

@@ -644,7 +644,6 @@ class ProjectAssignTeamsMessagesTest(TestCase):
             notes,
         )
 
-    # line 206: soft issues are counted across all soft results
     def test_soft_rule_issues_are_counted_and_reported(self):
         evaluation = SimpleNamespace(
             is_valid=True,
@@ -653,7 +652,8 @@ class ProjectAssignTeamsMessagesTest(TestCase):
 
         notes = self.post_with_run(self.fake_run(evaluation=evaluation))
 
-        self.assertIn((messages.WARNING, '3 soft rule issue(s) could not be fully met.'), notes)
+        warning = 'The teams have 1 warning(s) across 1 rule(s). Open Warnings on this page to see them.'
+        self.assertIn((messages.WARNING, warning), notes)
         self.assertFalse(any('hard condition' in text for _, text in notes))
 
     # line 210: allocator search limit
@@ -663,6 +663,8 @@ class ProjectAssignTeamsMessagesTest(TestCase):
         self.assertIn((messages.WARNING, 'The allocator reached its search limit.'), notes)
 
     def test_clean_run_reports_no_warnings(self):
+        self.project.allocation_rules['rules']['ethnicity']['mode'] = 'ignore'
+        self.project.save()
         evaluation = SimpleNamespace(is_valid=True, soft_results=[SimpleNamespace(violations=[])])
 
         notes = self.post_with_run(self.fake_run(evaluation=evaluation))
