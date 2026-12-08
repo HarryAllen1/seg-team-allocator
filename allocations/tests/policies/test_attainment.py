@@ -1,3 +1,4 @@
+from decimal import Decimal
 from unittest import TestCase
 
 from allocations.policies.attainment import (
@@ -100,3 +101,8 @@ class AttainmentBandsPolicyTest(TestCase):
         self.assertTrue(result.is_hard)
         self.assertEqual(result.priority, 3)
         self.assertEqual(result.policy_name, "Prior attainment bands")
+
+    def test_decimal_score_on_a_float_limit_is_in_the_band(self):
+        policy = AttainmentBandsPolicy(bands=[[0, 39.99], [40, 69.99], [70, 100]])
+        team = scored(Decimal(20), Decimal("69.99"), Decimal(85))
+        self.assertTrue(policy.evaluate({"Team 1": team}).is_satisfied)

@@ -1,5 +1,15 @@
+from decimal import Decimal
+
 from allocations.policies.base import Policy, Violation
 
+
+def as_decimal(number):
+    """Return a number as a Decimal.
+
+    Band limits come from JSON as floats but c-scores are Decimals. A float like 69.99
+    is not exactly 69.99, so comparing the two directly gets the band edges wrong.
+    """
+    return Decimal(str(number))
 
 def known_scores(students):
     """Return the c-scores of the students who have one."""
@@ -51,7 +61,7 @@ class AttainmentBandsPolicy(Policy):
 
     def __init__(self, bands, is_hard=False, priority=1):
         super().__init__(is_hard, priority)
-        self.bands = bands
+        self.bands = [(as_decimal(low), as_decimal(high)) for low, high in bands]
 
     def evaluate(self, allocation):
         result = super().evaluate(allocation)
@@ -65,7 +75,7 @@ class AttainmentBandsPolicy(Policy):
         return result
 
     def check_team(self, team_name, students):
-        scores = known_scores(students)
+        scores = [as_decimal(score) for score in known_scores(students)]
         if not scores:
             return None
         missing = [
