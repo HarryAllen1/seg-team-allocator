@@ -1,5 +1,7 @@
 """Convert other parts of the system's data - i.e. the allocator - into the format the policies take."""
 
+from allocations.services.team_names import team_names
+
 STUDENT_FIELDS = ("first_name", "last_name", "email", "gender", "c_score", "ethnicity", "committed", "workload")
 
 
@@ -11,10 +13,9 @@ def student_to_dict(student):
 def teams_to_allocation(teams):
     """Turn a sequence of teams (each a sequence of students) into a named allocation.
 
-    Teams are named "Team 1", "Team 2", ... in the order given, matching the
-    numbering the allocator uses in its warnings.
+    Teams receive unique adjective-animal names in the order given.
     """
     return {
-        f"Team {number}": [student_to_dict(student) for student in team]
-        for number, team in enumerate(teams, start=1)
+        name: [student_to_dict(student) for student in team]
+        for name, team in zip(team_names(len(teams)), teams)
     }

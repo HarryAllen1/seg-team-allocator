@@ -5,6 +5,7 @@ from django.db import transaction
 from allocations.models import ProjectTeam
 from allocations.services.allocation import AllocationError
 from allocations.services.late_allocation import allocate_late_student
+from allocations.services.team_names import next_team_name as next_generated_team_name
 
 
 def suggest_team(student, project):
@@ -45,12 +46,9 @@ def suggestion_code(team, movers):
 
 
 def next_team_name(project):
-    """Return the first name of the form "Team 1", "Team 2", ... not used in the project."""
+    """Return an unused adjective-animal name for a new project team."""
     names = set(project.teams.values_list('name', flat=True))
-    number = 1
-    while f'Team {number}' in names:
-        number += 1
-    return f'Team {number}'
+    return next_generated_team_name(names)
 
 
 def save_placement(student, project, team, movers):
