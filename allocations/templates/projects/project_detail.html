@@ -19,16 +19,21 @@
 
   {% if is_creator %}
     <div class="d-flex flex-wrap gap-2 mb-4">
-      <form method="post" action="{% url 'project_assign_teams' project.id %}">
-        {% csrf_token %}
-        {% if has_teams %}
-          <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#regenerate-teams-{{ project.id }}">
-            Regenerate teams
-          </button>
-        {% else %}
-          <button type="submit" class="btn btn-primary">Assign teams</button>
-        {% endif %}
-      </form>
+      {% if can_assign_teams %}
+        <form method="post" action="{% url 'project_assign_teams' project.id %}">
+          {% csrf_token %}
+          {% if has_teams %}
+            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#regenerate-teams-{{ project.id }}">
+              Regenerate teams
+            </button>
+          {% else %}
+            <button type="submit" class="btn btn-primary">Assign teams</button>
+          {% endif %}
+        </form>
+      {% endif %}
+      {% if not user.is_student %}
+        <a class="btn btn-outline-secondary" href="{% url 'project_allocation_settings' project.id %}">Allocation settings</a>
+      {% endif %}
       <a class="btn btn-outline-primary" href="{% url 'project_add_users' project.id %}">Add users</a>
       <a class="btn btn-outline-primary" href="{% url 'project_import_cohort' project.id %}">Import students</a>
       {% if has_teams %}
@@ -38,7 +43,7 @@
     {% for error in members_form.members.errors %}
       <div class="alert alert-danger">{{ error }}</div>
     {% endfor %}
-    {% if has_teams %}
+    {% if can_assign_teams and has_teams %}
       <div class="modal fade" id="regenerate-teams-{{ project.id }}" tabindex="-1" aria-labelledby="regenerate-teams-title-{{ project.id }}" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
           <div class="modal-content">
@@ -80,7 +85,15 @@
                 <td>{{ member.get_full_name }}</td>
                 <td>{{ member.username }}{% if member.pk == request.user.pk %} <span class="text-body-secondary">(you)</span>{% endif %}</td>
                 <td><a href="mailto:{{ member.email }}">{{ member.email }}</a></td>
-                <td>{% include 'projects/_remove_member_confirmation.html' %}</td>
+                <td>
+                  {% if not user.is_student and project.allocation_rules is not None and has_teams %}
+                    <form method="post" action="{% url 'project_place_member' project.id member.id %}" class="d-inline">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-sm btn-primary">Place in a team</button>
+                    </form>
+                  {% endif %}
+                  {% include 'projects/_remove_member_confirmation.html' %}
+                </td>
               </tr>
             {% endfor %}
           </tbody>

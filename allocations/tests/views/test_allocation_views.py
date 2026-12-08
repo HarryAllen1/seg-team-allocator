@@ -1,6 +1,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
+from allocations.services.project_rules import default_rule_config
 from allocations.tests.helpers import create_staff, create_superuser, create_user
 from allocations.tests.team_helpers import (
     create_project,
@@ -117,6 +118,30 @@ class AllocationsPageTestCase(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, 'card bg-success ', count=1)
         self.assertContains(response, 'card bg-danger ', count=1)
+
+    def test_configured_projects_show_rosters_without_policy_status_across_pages(self):
+        rules = default_rule_config()
+        rules.update(min_team_size=2, max_team_size=2)
+        self.project.allocation_rules = rules
+        self.project.save(update_fields=['allocation_rules'])
+        team = self.create_team('alpha', 2)
+        self.create_team('beta', 3)
+
+        for url in [self.url, reverse('project_detail', args=[self.project.pk])]:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, 'alpha')
+                self.assertContains(response, 'beta')
+                self.assertNotContains(response, 'card bg-success ')
+                self.assertNotContains(response, 'card bg-danger ')
+                self.assertNotContains(response, 'Follows all rules')
+                self.assertNotContains(response, 'Breaks a hard rule')
+
+        member = team.members.first()
+        response = self.client.get(reverse('user_detail', args=[member.pk]))
+        self.assertContains(response, 'alpha')
+        self.assertNotContains(response, 'bg-success bg-opacity-10')
+        self.assertNotContains(response, 'Follows all rules')
 
     def test_members_are_links_to_their_user_page(self):
         team = self.create_team('alpha', 4)

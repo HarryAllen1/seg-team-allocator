@@ -24,6 +24,7 @@ from allocations.services.auto_assign import (
     suggestion_code,
 )
 from allocations.services.project_choice import selected_project
+from allocations.services.project_results import project_team_statuses
 from allocations.services.return_to import page_to_return_to
 from allocations.services.team_status import (
     POLICIES,
@@ -164,7 +165,7 @@ def user_detail(request, user_id):
     shown_user = get_object_or_404(User, id=user_id)
     memberships = []
     for project in shown_user.member_projects.select_related('created_by'):
-        statuses = team_statuses(project.teams.order_by('pk'))
+        statuses = project_team_statuses(project.teams.order_by('pk'), project.allocation_rules)
         own = [status for status in statuses if shown_user in status.team.members.all()]
         memberships.append((project, own[0] if own else None))
     return render(request, 'user_detail.html', {
