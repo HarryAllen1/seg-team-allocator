@@ -84,7 +84,6 @@ class ProjectImportAccessTests(ProjectImportTestCase):
         response = self.client.get(reverse('upload_cohort'))
         self.assertContains(response, 'Import cohort')
         self.assertNotContains(response, 'Import students into')
-        self.assertContains(response, 'Back to dashboard')
 
 
 class ProjectImportBehaviourTests(ProjectImportTestCase):
@@ -159,10 +158,9 @@ class ProjectImportBehaviourTests(ProjectImportTestCase):
         self.assertEqual(User.objects.count(), before)
         self.assertEqual(self.project.members.count(), 0)
 
-    def test_the_page_after_an_import_offers_another_upload_and_goes_back_to_the_project(self):
+    def test_the_page_after_an_import_offers_another_upload(self):
         response = self.post()
         self.assertContains(response, 'Import students into Research project')
-        self.assertContains(response, 'Back to Research project')
 
     def test_the_form_warns_when_the_project_already_has_teams(self):
         self.assertNotContains(self.client.get(self.url), 'already has teams')

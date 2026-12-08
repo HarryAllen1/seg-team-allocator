@@ -11,6 +11,7 @@ from django.db.models.functions import Lower
 
 from allocations.models import User
 from allocations.services.csv_import import ImportResult
+from allocations.services.marks_import import MarkRow, MarksResult
 
 STUDENT_FIELDS = ['first_name', 'last_name', 'email', 'gender', 'ethnicity', 'c_score', 'committed', 'workload']
 
@@ -116,6 +117,46 @@ def save_students(result: ImportResult) -> SaveResult:
         User.objects.bulk_create(to_create, batch_size=200)
         User.objects.bulk_update(to_update, STUDENT_FIELDS, batch_size=200)
     saved.created, saved.updated = len(to_create), len(to_update)
+    return saved
+
+
+@dataclass
+class MarksSaveResult:
+    updated: int = 0  # students whose c-score was set from the marks
+    skipped: list[SkippedRow] = field(default_factory=list)  # marks of staff accounts
+    unknown: list[MarkRow] = field(default_factory=list)  # marks of people who have no account
+
+
+def save_marks(marks: MarksResult) -> MarksSaveResult:
+    """Set the c-score of existing students from a valid marks result, for a marks file uploaded on its own.
+
+    Students are matched on email address, ignoring case. A mark for a staff or superuser account is skipped,
+    and a mark for an email that has no account is returned in ``unknown``: no account is created from a marks
+    file, because it has no gender, ethnicity or schedule to create one from. Nothing else about a student is changed.
+
+    Raises ValueError if the result is not valid, because an invalid file must not be saved at all.
+    """
+    if not marks.is_valid:
+        raise ValueError('Refusing to save marks that failed validation.')
+
+    existing = {}
+    for batch in _batches(list(marks.marks)):
+        for user in User.objects.annotate(lower_email=Lower('email')).filter(lower_email__in=batch):
+            existing[user.email.lower()] = user
+
+    saved = MarksSaveResult()
+    to_update = []
+    for email, mark in marks.marks.items():
+        user = existing.get(email)
+        if user is None:
+            saved.unknown.append(mark)
+        elif not user.is_student:
+            saved.skipped.append(SkippedRow(mark.row_number, email, STAFF_ACCOUNT_REASON, mark.source))
+        else:
+            user.c_score = mark.c_score
+            to_update.append(user)
+    User.objects.bulk_update(to_update, ['c_score'], batch_size=200)
+    saved.updated = len(to_update)
     return saved
 
 

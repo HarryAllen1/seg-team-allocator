@@ -1,8 +1,15 @@
 {% extends 'base.html' %}
 
-{% block title %}{{ action }} {{ shown_user.get_full_name }}{% endblock %}
+{% block title %}{% if project %}Import students into {{ project.name }}{% else %}Import cohort{% endif %}{% endblock %}
 
 {% block content %}
+{% if project %}
+  <a href="{% url 'project_detail' project.id %}" class="btn btn-outline-light btn-sm mb-3">&larr; Back to project</a>
+{% else %}
+  <a href="{% url 'dashboard' %}" class="btn btn-outline-light btn-sm mb-3">&larr; Dashboard</a>
+{% endif %}
+
+<h1 class="h3 mb-3">{% if project %}Import students into {{ project.name }}{% else %}Import cohort{% endif %}</h1>
   <a href="{{ back_url }}" class="btn btn-outline-light btn-sm mb-3">&larr; Back</a>
   <h1 class="h3 mb-3">{{ action }} {{ shown_user.get_full_name }}</h1>
   <p class="text-body-secondary">Project: {{ project.name }}</p>

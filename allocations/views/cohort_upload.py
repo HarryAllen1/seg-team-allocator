@@ -14,7 +14,7 @@ from allocations.services.cohort_combine import (
     combine_marks_files,
     combine_registrations,
 )
-from allocations.services.cohort_store import add_to_project, save_students
+from allocations.services.cohort_store import add_to_project, save_marks, save_students
 from allocations.services.csv_import import parse_cohort_csv
 from allocations.services.marks_import import merge_marks, parse_marks_csv
 
@@ -35,7 +35,13 @@ def handle_upload(request, *, project=None):
             registrations, marks, file_results = _read_uploads(form)
 
             # Any problem in any file rejects them all. Rows that cannot be saved are handled later, by the save step.
-            if registrations.is_valid and (marks is None or marks.is_valid):
+            if (registrations is None or registrations.is_valid) and (marks is None or marks.is_valid):
+                if registrations is None:
+                    # Only marks were uploaded: they set the c-score of students who are already in the system.
+                    with transaction.atomic():
+                        saved_marks = save_marks(marks)
+                    _show_marks_outcome(request, marks, saved_marks)
+                    return redirect(page, *page_args)
                 merge = merge_marks(registrations, marks) if marks is not None else None
                 # Saving the students and adding them to the project succeed or fail together.
                 with transaction.atomic():
@@ -71,9 +77,10 @@ def _show_added(request, project, saved, added):
 
 
 def _read_uploads(form):
-    """Parse every uploaded file, and combine them into one cohort and one set of marks (or None).
+    """Parse every uploaded file, and combine them into one cohort and one set of marks.
 
-    Returns the combined registrations, the combined marks, and the (title, result) of each file.
+    Either can be None, when no file of that kind was uploaded. Returns the combined registrations, the
+    combined marks, and the (title, result) of each file.
     """
     marks_uploads = form.cleaned_data['marks_file']
     registration_results = [
@@ -82,7 +89,7 @@ def _read_uploads(form):
     ]
     marks_results = [(upload.name, parse_marks_csv(upload.read())) for upload in marks_uploads]
 
-    registrations = combine_registrations(registration_results)
+    registrations = combine_registrations(registration_results) if registration_results else None
     marks = combine_marks_files(marks_results) if marks_results else None
     file_results = _titled('Registrations file', registration_results) + _titled('Marks file', marks_results)
     return registrations, marks, file_results
@@ -93,6 +100,42 @@ def _titled(title, named_results):
     if len(named_results) == 1:
         return [(title, named_results[0][1])]
     return [(f'{title} ({name})', result) for name, result in named_results]
+
+
+def _show_marks_outcome(request, marks, saved):
+    """Tell the user what a marks-only upload did, and keep the list of marks that were not used."""
+    if saved.updated:
+        noun = 'student' if saved.updated == 1 else 'students'
+        messages.success(request, f'Updated the c-score of {saved.updated} {noun}.')
+    else:
+        messages.warning(request, 'No c-scores were updated, because no mark belongs to a student in the system.')
+    for warning in marks.warnings:
+        messages.warning(request, warning.message)
+    if saved.skipped:
+        messages.warning(
+            request,
+            f'{len(saved.skipped)} mark(s) were skipped because they belong to a staff account. '
+            'Nothing was changed for them. The list is below.',
+        )
+    if saved.unknown:
+        messages.warning(
+            request,
+            f'{len(saved.unknown)} mark(s) were ignored because those students are not in the system yet. '
+            'Upload their registrations file first. The list is below.',
+        )
+    if saved.skipped or saved.unknown:
+        request.session[REPORT_SESSION_KEY] = {
+            'skipped_total': len(saved.skipped),
+            'skipped': [
+                {'row': s.row_number, 'file': s.source, 'email': s.email, 'reason': s.reason}
+                for s in saved.skipped[:MAX_ISSUES_SHOWN]
+            ],
+            'unused_total': len(saved.unknown),
+            'unused': [
+                {'row': m.row_number, 'file': m.source, 'name': m.name, 'email': m.email}
+                for m in saved.unknown[:MAX_ISSUES_SHOWN]
+            ],
+        }
 
 
 def _show_outcome(request, registrations, marks, merge, saved):
@@ -111,7 +154,7 @@ def _show_outcome(request, registrations, marks, merge, saved):
         messages.warning(request, warning.message)
     if registrations.extra_columns:
         columns = ', '.join(registrations.extra_columns)
-        messages.warning(request, f'The columns {columns} were accepted but are not stored yet.')
+        messages.warning(request, f'The columns {columns} were accepted but are not stored.')
 
     if saved.skipped:
         messages.warning(

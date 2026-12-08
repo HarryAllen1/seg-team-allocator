@@ -65,7 +65,7 @@ class UploadCohortViewTests(TestCase):
         self.assertEqual(User.objects.get(email='bob@x.ac.uk').c_score, Decimal(55))
 
     def test_unstored_extra_columns_are_reported(self):
-        self.assertContains(self.upload(GOOD_FILE), 'programme were accepted but are not stored yet')
+        self.assertContains(self.upload(GOOD_FILE), 'programme were accepted but are not stored')
 
     def test_existing_student_is_updated_not_duplicated(self):
         User.objects.create_user('ann', first_name='Old', last_name='Name', email='ann@x.ac.uk')

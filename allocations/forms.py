@@ -239,22 +239,24 @@ class MultipleFileField(forms.FileField):
 
 
 class CohortUploadForm(BootstrapFormMixin, forms.Form):
-    """Form for a superuser to upload registrations CSV files, and optionally marks files.
+    """Form for a superuser to upload registrations CSV files and marks CSV files.
 
+    The two kinds of file can be uploaded together or separately, so at least one file is needed.
     Each field takes one or more files, and cleans to a list of them.
     """
 
     file = MultipleFileField(
         label='Registrations CSV file',
+        required=False,
         help_text='One row per student. Required columns: first_name, last_name, email. '
-        'Optional: gender, ethnicity, schedule, ambition, c-score, and any other columns. '
+        'Other columns: gender, ethnicity, schedule, ambition, c-score. '
         'You can choose more than one file.',
         widget=MultipleFileInput(attrs={'accept': '.csv,text/csv'}),
     )
     marks_file = MultipleFileField(
-        label='Marks CSV file (optional)',
+        label='Marks CSV file',
         required=False,
-        help_text='Columns: name, email, c-score. Students are matched to the registrations files by email. '
+        help_text='Columns: name, email, c-score. Students are matched by email. '
         'You can choose more than one file.',
         widget=MultipleFileInput(attrs={'accept': '.csv,text/csv'}),
     )
@@ -264,3 +266,10 @@ class CohortUploadForm(BootstrapFormMixin, forms.Form):
 
     def clean_marks_file(self):
         return [_check_csv_upload(upload) for upload in self.cleaned_data['marks_file']]
+
+    def clean(self):
+        cleaned_data = super().clean()
+        # A field that already failed has no value, and its own error is shown.
+        if not self.errors and not cleaned_data.get('file') and not cleaned_data.get('marks_file'):
+            raise forms.ValidationError('Choose at least one file: a registrations file, a marks file, or both.')
+        return cleaned_data

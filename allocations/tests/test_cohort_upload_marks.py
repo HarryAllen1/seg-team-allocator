@@ -37,7 +37,7 @@ class UploadWithMarksFileTests(TestCase):
     def test_form_shows_both_file_inputs(self):
         response = self.client.get(self.url)
         self.assertContains(response, 'Registrations CSV file')
-        self.assertContains(response, 'Marks CSV file (optional)')
+        self.assertContains(response, 'Marks CSV file')
 
     def test_scores_come_from_the_marks_file_and_students_from_the_registrations(self):
         response = self.upload()
@@ -104,10 +104,38 @@ class UploadWithMarksFileTests(TestCase):
         self.assertContains(response, '.csv extension')
         self.assertEqual(User.objects.filter(email='ann@x.ac.uk').count(), 0)
 
-    def test_marks_file_alone_is_not_enough(self):
-        response = self.client.post(self.url, {'marks_file': SimpleUploadedFile('marks.csv', MARKS)})
-        self.assertContains(response, 'This field is required')
-        self.assertFalse(User.objects.filter(email='ann@x.ac.uk').exists())
+    def marks_only(self, marks=MARKS):
+        return self.client.post(self.url, {'marks_file': SimpleUploadedFile('marks.csv', marks)}, follow=True)
+
+    def test_marks_file_can_be_uploaded_on_its_own(self):
+        self.upload(marks=None)  # the students are registered first, without marks
+        self.assertIsNone(User.objects.get(email='ann@x.ac.uk').c_score)
+        response = self.marks_only()
+        self.assertContains(response, 'Updated the c-score of 2 students.')
+        self.assertEqual(User.objects.get(email='ann@x.ac.uk').c_score, 70)
+        self.assertEqual(User.objects.get(email='bob@x.ac.uk').c_score, 55)
+        self.assertIsNone(User.objects.get(email='cat@x.ac.uk').c_score)
+
+    def test_marks_on_their_own_do_not_create_students(self):
+        response = self.marks_only()
+        self.assertContains(response, 'No c-scores were updated')
+        self.assertContains(response, 'zed@x.ac.uk')
+        self.assertFalse(User.objects.filter(email__in=['ann@x.ac.uk', 'zed@x.ac.uk']).exists())
+
+    def test_marks_on_their_own_skip_staff_and_list_unknown_students(self):
+        self.upload(marks=None)
+        User.objects.create_superuser('boss', first_name='Bo', last_name='Ss', email='zed@x.ac.uk', password=PASSWORD)
+        response = self.marks_only(MARKS + b'New Kid,new@x.ac.uk,60\n')
+        self.assertContains(response, 'Updated the c-score of 2 students.')
+        self.assertContains(response, '1 mark(s) were skipped because they belong to a staff account')
+        self.assertContains(response, 'new@x.ac.uk')
+        self.assertIsNone(User.objects.get(email='zed@x.ac.uk').c_score)
+
+    def test_invalid_marks_on_their_own_change_nothing(self):
+        self.upload(marks=None)
+        response = self.marks_only(b'name,email,c-score\nAnn Lee,ann@x.ac.uk,500\n')
+        self.assertContains(response, 'Nothing was imported')
+        self.assertIsNone(User.objects.get(email='ann@x.ac.uk').c_score)
 
     def test_staff_email_in_the_registrations_file_is_skipped_and_the_rest_is_imported(self):
         User.objects.create_superuser('boss', first_name='Bo', last_name='Ss', email='bob@x.ac.uk', password=PASSWORD)

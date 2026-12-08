@@ -108,6 +108,6 @@ class MultipleFilesUploadTests(TestCase):
         self.assertContains(response, '.csv extension')
         self.assertFalse(User.objects.filter(email='ann@x.ac.uk').exists())
 
-    def test_choosing_no_registration_file_is_still_an_error(self):
+    def test_choosing_no_file_at_all_is_an_error(self):
         response = self.client.post(self.url, {}, follow=True)
-        self.assertContains(response, 'This field is required')
+        self.assertContains(response, 'Choose at least one file')
