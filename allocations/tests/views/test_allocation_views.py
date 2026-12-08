@@ -98,7 +98,7 @@ class AllocationsPageTestCase(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, 'card bg-danger ', count=1)
         self.assertContains(response, 'Breaks a hard rule')
-        self.assertContains(response, 'Has 6 students; teams must have no more than 5.')
+        self.assertContains(response, 'alpha has 6 students; teams must have no more than 5.')
 
     def test_team_that_is_too_small_is_red(self):
         self.create_team('alpha', 3)

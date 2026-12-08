@@ -110,7 +110,7 @@ class UserMoveTestCase(TestCase):
         self.assertEqual(student.project_teams.get(), self.small)
         self.assertContains(response, 'Not moved.')
         self.assertContains(response, 'Move anyway')
-        self.assertContains(response, 'Has 6 students; teams must have no more than 5.')
+        self.assertContains(response, f'{self.full.name} has 6 students; teams must have no more than 5.')
 
     def test_move_anyway_saves_the_move_and_warns(self):
         student = self.small.members.first()

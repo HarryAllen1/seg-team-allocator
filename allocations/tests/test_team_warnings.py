@@ -237,7 +237,7 @@ class WarningsOnTheProjectPageTests(TeamWarningsTestCase):
         self.assertContains(response, 'Warnings (1)')
         self.assertContains(response, 'Team size')
         self.assertContains(response, 'Hard rule')
-        self.assertContains(response, 'Team 1: Has 3 students, needs 4 to 5.')
+        self.assertContains(response, 'Team 1 has 3 students, needs 4 to 5.')
         self.assertNotContains(response, '<details open')
 
     def test_no_warnings_box_when_nothing_is_wrong(self):

@@ -56,7 +56,7 @@ class TeamStatusesTestCase(TestCase):
     def test_problems_name_the_team(self):
         create_team('alpha', 6)
         status = team_statuses(project_teams())[0]
-        self.assertEqual(status.hard_problems, ['Has 6 students; teams must have no more than 5.'])
+        self.assertEqual(status.hard_problems, ['alpha has 6 students; teams must have no more than 5.'])
         self.assertEqual(status.soft_problems, [])
 
 
