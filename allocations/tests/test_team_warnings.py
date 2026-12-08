@@ -331,7 +331,7 @@ class SavedRulesTeamCardsTests(TeamWarningsTestCase):
         statuses = self.statuses(default_rule_config())
         self.assertEqual(statuses['Team 1'].state, 'invalid')
         self.assertEqual(statuses['Team 1'].label, 'Breaks a hard rule')
-        self.assertEqual(statuses['Team 1'].hard_problems, ['2 different commitment categories, at most 1 wanted.'])
+        self.assertEqual(statuses['Team 1'].hard_problems, ['Team 1 has 2 different commitment answers; at most 1 expected.'])
         self.assertEqual(statuses['Team 2'].state, 'warning')
         self.assertEqual(statuses['Team 3'].state, 'valid')
         self.assertEqual(statuses['Team 3'].label, 'Follows all rules')

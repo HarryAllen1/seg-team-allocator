@@ -131,7 +131,7 @@ class AllocationsPageTestCase(TestCase):
             with self.subTest(url=url):
                 response = self.client.get(url)
                 self.assertContains(response, 'card bg-danger ', count=1)
-                self.assertContains(response, 'beta has 3 students; Teams must have no more than 2')
+                self.assertContains(response, 'beta has 3 students; teams must have no more than 2')
                 self.assertNotContains(response, 'alpha has 2 students')
 
     def test_members_are_links_to_their_user_page(self):
