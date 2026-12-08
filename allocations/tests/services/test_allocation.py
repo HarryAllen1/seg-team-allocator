@@ -10,6 +10,7 @@ from allocations.services.allocation import (
     allocate_students,
     gender_issues,
     team_cost,
+    team_satisfies_hard_rules,
     validate_students,
 )
 from allocations.tests.allocation_helpers import students
@@ -433,3 +434,74 @@ class AllocationTests(TestCase):
             self.assertRaisesRegex(AllocationError, '(?i)search.*limit|budget'),
         ):
             allocate_students(cohort, AllocationOptions(ethnicity_mode='hard'))
+
+    def test_required_c_scores_are_checked_for_every_student(self):
+        cohort = students(4)
+        self.assertEqual(validate_students(cohort, require_c_score=True), cohort)
+
+        cohort[2].c_score = None
+        with self.assertRaisesRegex(AllocationError, 'C-score is required when prior attainment is considered'):
+            validate_students(cohort, require_c_score=True)
+
+    def test_unmarked_students_stay_in_place_when_spreading_them_costs_the_same(self):
+        cohort = students(4, c_score=None)
+        cohort[0].c_score = Decimal(0)
+        cohort[1].c_score = Decimal(100)
+
+        result = allocate_students(cohort)
+
+        self.assertEqual(len(result.teams), 1)
+        self.assertEqual(result.metrics[0]['c_score_spread'], '100')
+
+    def test_hard_workload_sorts_by_workload_when_mark_order_cannot_form_teams(self):
+        cohort = students(8)
+        for student in cohort[::2]:
+            student.workload = Workload.MEET
+        for student in cohort[1::2]:
+            student.workload = Workload.EXCEED
+
+        result = allocate_students(cohort, AllocationOptions(workload_mode='hard'))
+
+        self.assert_partition(cohort, result)
+        self.assertTrue(all(len({s.workload for s in team}) == 1 for team in result.teams))
+
+    def test_search_skips_interchangeable_students_after_a_failed_branch(self):
+        # The two women must share a team, which leaves four White men who
+        # cannot meet hard ethnicity; every man has the same profile, so after
+        # the first one fails the others are skipped.
+        cohort = students(8, gender=Gender.MAN, ethnicity=Ethnicity.WHITE)
+        for student in cohort[:2]:
+            student.gender = Gender.WOMAN
+            student.ethnicity = Ethnicity.ASIAN
+        options = AllocationOptions(gender_mode='hard', ethnicity_mode='hard')
+
+        with self.assertRaisesRegex(AllocationError, 'cannot form teams that satisfy the selected hard constraints'):
+            allocate_students(cohort, options)
+
+    def test_search_does_not_extend_a_partial_team_that_breaks_a_hard_rule(self):
+        # The compatibility filter normally stops this, so force a partial
+        # team of two or more to fail.
+        def reject_partial_teams(team, options, cohort_gender_counts, *, complete=True):
+            if not complete and len(team) > 1:
+                return False
+            return team_satisfies_hard_rules(team, options, cohort_gender_counts, complete=complete)
+
+        cohort = students(8, ethnicity=Ethnicity.WHITE)
+        for student in cohort[:2]:
+            student.ethnicity = Ethnicity.ASIAN
+
+        with (
+            patch('allocations.services.allocation.team_satisfies_hard_rules', side_effect=reject_partial_teams),
+            self.assertRaisesRegex(AllocationError, 'cannot form teams that satisfy the selected hard constraints'),
+        ):
+            allocate_students(cohort, AllocationOptions(ethnicity_mode='hard'))
+
+    def test_improvement_reports_a_limit_when_every_pass_changes_teams(self):
+        cohort = students(8, workload=Workload.EXCEED)
+        for student in cohort[1::2]:
+            student.workload = Workload.REDUCED
+
+        with patch('allocations.services.allocation.MAX_SWAP_PASSES', 1):
+            result = allocate_students(cohort, AllocationOptions(ethnicity_mode='ignore'))
+
+        self.assertTrue(result.search_limited)

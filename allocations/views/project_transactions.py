@@ -66,7 +66,7 @@ def retry_project_write(view, *, atomic=False):
         def notify(level, message):
             notifications.append((level, message))
 
-        for delay in (0.025, 0.05, 0.1, None):
+        for delay in (0.025, 0.05, 0.1, None):  # pragma: no branch
             notifications.clear()
             try:
                 with transaction.atomic() if atomic else nullcontext():

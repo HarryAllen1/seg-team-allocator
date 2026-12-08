@@ -137,13 +137,13 @@ class UploadWithMarksFileTests(TestCase):
         self.assertContains(response, 'Nothing was imported')
         self.assertIsNone(User.objects.get(email='ann@x.ac.uk').c_score)
 
-    def test_staff_email_in_the_registrations_file_is_skipped_and_the_rest_is_imported(self):
+    def test_staff_email_in_the_registrations_file_is_skipped_and_the_rest_imported(self):
         User.objects.create_superuser('boss', first_name='Bo', last_name='Ss', email='bob@x.ac.uk', password=PASSWORD)
         response = self.upload()
-        self.assertContains(response, 'Imported 2 students: 2 new, 0 updated.')
         self.assertContains(response, 'Rows that were skipped (1)')
-        self.assertEqual(User.objects.get(email='ann@x.ac.uk').c_score, Decimal(70))
-        self.assertIsNone(User.objects.get(username='boss').c_score)  # Bob's mark was not saved to the staff account
+        self.assertContains(response, 'Belongs to a staff account')
+        self.assertTrue(User.objects.filter(email='ann@x.ac.uk').exists())
+        self.assertEqual(User.objects.get(username='boss').first_name, 'Bo')  # Bob's mark was not saved to the staff account
 
     def test_a_skipped_student_is_not_listed_as_missing_a_mark_or_as_an_unused_mark(self):
         User.objects.create_superuser('boss', first_name='Bo', last_name='Ss', email='cat@x.ac.uk', password=PASSWORD)

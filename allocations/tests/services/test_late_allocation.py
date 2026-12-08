@@ -194,6 +194,77 @@ class LateAllocationTests(TestCase):
             allocate_late_student(teams, cohort[-1], options)
         self.assertEqual(teams, [cohort[:3]])
 
+    def test_teams_must_be_collections_of_students(self):
+        with self.assertRaisesRegex(AllocationError, 'provide existing teams as collections of students'):
+            allocate_late_student(None, students(1)[0])
+
+    def test_a_full_cohort_cannot_take_another_student(self):
+        cohort = students(3)
+
+        with (
+            patch('allocations.services.late_allocation.MAX_STUDENTS', 2),
+            self.assertRaisesRegex(AllocationError, 'at most 2 students'),
+        ):
+            allocate_late_student([cohort[:2]], cohort[-1])
+
+    def test_the_same_user_cannot_be_placed_twice_under_a_new_email(self):
+        cohort = students(3)
+        cohort[0].pk = cohort[-1].pk = 1
+
+        with self.assertRaisesRegex(AllocationError, 'appears more than once'):
+            allocate_late_student([cohort[:2]], cohort[-1])
+
+    def test_ignored_gender_places_the_student_without_counting_genders(self):
+        cohort = students(5)
+        teams = allocate_students(cohort[:4]).teams
+
+        result = allocate_late_student(teams, cohort[-1], AllocationOptions(gender_mode='ignore'))
+
+        self.assertEqual(result.teams, ((*teams[0], cohort[-1]),))
+
+    def test_a_new_team_without_moves_cannot_skip_the_affected_team(self):
+        # min_team_size=1 makes the first search try a team of just the newcomer,
+        # which is rejected because the first woman's team must give her up.
+        cohort = students(4, gender=Gender.MAN)
+        cohort[0].gender = cohort[-1].gender = Gender.WOMAN
+        options = AllocationOptions(gender_mode='hard', min_team_size=1, max_team_size=3)
+
+        result = allocate_late_student([cohort[:3]], cohort[-1], options)
+
+        self.assertEqual(result.teams, (tuple(cohort[1:3]), (cohort[-1], cohort[0])))
+
+    def test_donors_after_the_affected_team_are_not_used_on_their_own(self):
+        cohort = students(7, gender=Gender.MAN)
+        cohort[0].gender = cohort[-1].gender = Gender.WOMAN
+        teams = [cohort[:3], cohort[3:6]]
+        options = AllocationOptions(gender_mode='hard', min_team_size=2, max_team_size=3)
+
+        result = allocate_late_student(teams, cohort[-1], options)
+
+        self.assertEqual(result.teams, (tuple(cohort[1:3]), tuple(teams[1]), (cohort[-1], cohort[0])))
+
+    def test_an_affected_team_at_minimum_size_cannot_give_up_a_member(self):
+        cohort = students(6, gender=Gender.MAN)
+        cohort[0].gender = cohort[-1].gender = Gender.WOMAN
+        teams = [cohort[:2], cohort[2:5]]
+        options = AllocationOptions(gender_mode='hard', min_team_size=2, max_team_size=3)
+
+        with self.assertRaisesRegex(AllocationError, 'Cannot place'):
+            allocate_late_student(teams, cohort[-1], options)
+        self.assertEqual(teams, [cohort[:2], cohort[2:5]])
+
+    def test_search_limit_inside_a_second_donor_stops_the_whole_search(self):
+        cohort = students(9)
+        teams = [cohort[:4], cohort[4:8]]
+        options = AllocationOptions(min_team_size=3, max_team_size=4)
+
+        with (
+            patch('allocations.services.late_allocation.MAX_DONOR_CHECKS', 1),
+            self.assertRaisesRegex(AllocationError, 'search limit'),
+        ):
+            allocate_late_student(teams, cohort[-1], options)
+        self.assertEqual(teams, [cohort[:4], cohort[4:8]])
+
 
 class ConfiguredLateAllocationTests(TestCase):
     def options(self, minimum=2, maximum=3, **rules):
@@ -302,3 +373,23 @@ class ConfiguredLateAllocationTests(TestCase):
 
         self.assertEqual(teams, [cohort[:3]])
 
+    def test_moves_that_leave_an_invalid_team_unchanged_are_skipped(self):
+        # The first team breaks the hard spread before the newcomer arrives, so
+        # moving nobody, or moving only from the second team, is skipped.
+        cohort = students(5, c_score=Decimal(80))
+        cohort[0].c_score = cohort[-1].c_score = Decimal(20)
+        teams = [cohort[:2], cohort[2:4]]
+
+        result = allocate_late_student(teams, cohort[-1], self.options(c_score={'mode': 'hard'}))
+
+        self.assertEqual(result.teams, ((cohort[0], cohort[-1]), (*teams[1], cohort[1])))
+        self.assertEqual(teams, [cohort[:2], cohort[2:4]])
+
+    def test_reports_no_placement_after_trying_every_move_count(self):
+        cohort = students(4, c_score=Decimal(20))
+        cohort[-1].c_score = Decimal(80)
+        teams = [cohort[:3]]
+
+        with self.assertRaisesRegex(AllocationError, 'Cannot place'):
+            allocate_late_student(teams, cohort[-1], self.options(c_score={'mode': 'hard'}))
+        self.assertEqual(teams, [cohort[:3]])
