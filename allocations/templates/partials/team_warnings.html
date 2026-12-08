@@ -12,7 +12,7 @@
           </summary>
           <ul class="small mt-2 mb-0">
             {% for item in group.teams %}
-              <li>{{ item.team_name }}: {{ item.messages|join:' ' }}</li>
+              <li>{{ item.messages|join:' ' }}</li>
             {% endfor %}
           </ul>
         </details>
