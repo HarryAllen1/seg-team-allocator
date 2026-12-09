@@ -80,6 +80,8 @@ class CategoryRulePolicy(Policy):
 
     def could_change(self, values, missing, required, violation):
         """Return whether the missing answers could change whether a team meets the rule."""
+        if not values:
+            return True
         counts = Counter(values)
         largest = max(counts.values(), default=0)
         if self.aim == "similarity":

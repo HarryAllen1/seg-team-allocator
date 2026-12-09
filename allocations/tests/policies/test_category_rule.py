@@ -152,3 +152,9 @@ class MissingAnswersTest(TestCase):
 
         self.assertEqual([v.team_name for v in result.violations], ["Team 1", "Team 2"])
         self.assertEqual(result.notes, [])
+
+    def test_team_with_no_answers_is_unchecked_even_if_nobody_in_the_cohort_answered(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=2)
+        result = policy.evaluate({"Team 1": team("ethnicity", 0, 0, 0), "Team 2": team("ethnicity", 0, 0, 0)})
+
+        self.assertEqual([entry.team_name for entry in result.unchecked], ["Team 1", "Team 2"])
