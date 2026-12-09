@@ -3,7 +3,7 @@ from io import StringIO
 from django.core.management import call_command
 from django.test import TestCase
 
-from allocations.models import User
+from allocations.models import Project, ProjectTeam, User
 
 
 class UnseedCommandTestCase(TestCase):
@@ -18,6 +18,8 @@ class UnseedCommandTestCase(TestCase):
         call_command('seed', stdout=StringIO())
         output = self.unseed()
         self.assertEqual(User.objects.count(), 0)
+        self.assertEqual(Project.objects.count(), 0)
+        self.assertEqual(ProjectTeam.objects.count(), 0)
         self.assertIn('Deleted 102 users.', output)
 
     def test_unseed_on_empty_database(self):
