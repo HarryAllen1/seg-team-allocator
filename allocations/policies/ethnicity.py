@@ -48,15 +48,17 @@ class EthnicityDiversityPolicy(Policy):
             disclosed = [ethnicity_of(s) for s in students if ethnicity_of(s) != UNDISCLOSED]
             categories = set(disclosed)
 
-            if not disclosed or len(disclosed) < required:
+            missing = len(students) - len(disclosed)
+            too_few = required - len(categories)
+            if (too_few > 0 or not disclosed) and missing >= max(too_few, 1):
                 result.note_unchecked(
                     team_name,
-                    f"{team_name}: only {len(disclosed)} student(s) disclosed an "
-                    f"ethnicity, so diversity could not be fully checked."
+                    f"{team_name}: {len(disclosed)} of {len(students)} students disclosed an "
+                    f"ethnicity, so diversity could not be fully checked.",
                 )
                 continue
 
-            if len(categories) < required:
+            if too_few > 0:
                 names = ", ".join(sorted(ETHNICITY_LABELS.get(c, "Unknown") for c in categories))
                 result.violations.append(Violation(
                     team_name,

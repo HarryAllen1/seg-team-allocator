@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from allocations.policies.base import Policy, Violation
+from allocations.policies.base import Policy, PolicyResult, Violation
 
 
 def as_decimal(number):
@@ -29,13 +29,20 @@ class AttainmentSpreadPolicy(Policy):
         self.max_spread = max_spread
 
     def evaluate(self, allocation):
-        result = super().evaluate(allocation)
+        """Check every team. A spread already too wide is a violation whatever the missing
+        c-scores are; otherwise a missing c-score could still widen it, so the team is noted
+        as not fully checked."""
+        result = PolicyResult(self.name, self.is_hard, self.priority)
         for team_name, students in allocation.items():
-            if len(known_scores(students)) < 2:
+            violation = self.check_team(team_name, students)
+            scores = known_scores(students)
+            if violation is not None:
+                result.violations.append(violation)
+            elif len(scores) < len(students) and len(students) >= 2:
                 result.note_unchecked(
                     team_name,
-                    f"{team_name}: fewer than two students have a c-score, "
-                    f"so the spread could not be checked.",
+                    f"{team_name}: {len(scores)} of {len(students)} students have a c-score, "
+                    f"so the spread could not be fully checked.",
                 )
         return result
 
@@ -66,31 +73,34 @@ class AttainmentBandsPolicy(Policy):
         self.bands = [(as_decimal(low), as_decimal(high)) for low, high in bands]
 
     def evaluate(self, allocation):
-        result = super().evaluate(allocation)
+        """Check every team. A team missing more bands than it has students without a
+        c-score breaks the rule; if the missing c-scores could fill the gaps, the team is
+        noted as not fully checked."""
+        result = PolicyResult(self.name, self.is_hard, self.priority)
         for team_name, students in allocation.items():
-            if not known_scores(students):
+            scores = [as_decimal(score) for score in known_scores(students)]
+            gaps = self.missing_bands(scores)
+            if gaps and len(students) - len(scores) >= len(gaps):
                 result.note_unchecked(
                     team_name,
-                    f"{team_name}: no students have a c-score, "
-                    f"so the mark bands could not be checked.",
+                    f"{team_name}: {len(scores)} of {len(students)} students have a c-score, "
+                    f"so the mark bands could not be fully checked.",
                 )
-
+            elif gaps:
+                result.violations.append(self.check_team(team_name, students))
         return result
 
-    def check_team(self, team_name, students):
-        scores = [as_decimal(score) for score in known_scores(students)]
-        if not scores:
-            return None
-        missing = [
-            (low, high) for low, high in self.bands
-            if not any(low <= score <= high for score in scores)
-        ]
+    def missing_bands(self, scores):
+        """Return the bands that none of the scores fall in."""
+        return [(low, high) for low, high in self.bands if not any(low <= score <= high for score in scores)]
 
+    def check_team(self, team_name, students):
+        missing = self.missing_bands([as_decimal(score) for score in known_scores(students)])
         if not missing:
             return None
         listed = ", ".join(f"{low} to {high}" for low, high in missing)
         return Violation(
             team_name,
             f"{team_name} has no students in the mark band(s): {listed}.",
-            len(missing)
-            )
+            len(missing),
+        )

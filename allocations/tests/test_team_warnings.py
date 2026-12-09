@@ -57,7 +57,7 @@ class TeamWarningsTestCase(TestCase):
         for team in self.teams:
             for number in range(4):
                 team.members.add(create_user(f'team{team.pk}student{number}'))
-            self.change(team, ethnicity=DIFFERENT_ETHNICITIES, workload=Workload.MEET)
+            self.change(team, ethnicity=DIFFERENT_ETHNICITIES, workload=Workload.MEET, gender=Gender.WOMAN)
 
     def change(self, team, **attributes):
         """Give the students of a team these values: one value for all of them, or a list with one each."""
@@ -366,7 +366,7 @@ class SavedRulesTeamCardsTests(TeamWarningsTestCase):
         self.assertEqual(statuses['Team 3'].label, 'Not fully checked')
         self.assertEqual(
             statuses['Team 3'].unchecked,
-            ['Team 3: only 0 student(s) gave a workload answer, so the workload rule could not be fully checked.'],
+            ['Team 3: 0 of 4 students gave a workload answer, so the workload rule could not be fully checked.'],
         )
 
     def test_cards_keep_the_order_the_teams_were_made(self):

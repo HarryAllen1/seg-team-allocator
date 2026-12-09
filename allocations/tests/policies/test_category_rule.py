@@ -118,3 +118,37 @@ class MissingAnswersTest(TestCase):
 
         self.assertTrue(result.is_satisfied)
         self.assertIn("only has 2 disclosed ethnicity categories", result.notes[0])
+
+    def test_some_missing_answers_for_similarity_are_unchecked(self):
+        policy = CategoryRulePolicy("workload", "Workload", aim="similarity")
+        result = policy.evaluate({"Team 1": team("workload", 2, 0, 0, 0)})
+
+        self.assertTrue(result.is_satisfied)
+        self.assertEqual([entry.team_name for entry in result.unchecked], ["Team 1"])
+
+    def test_answers_that_already_differ_stay_a_violation(self):
+        policy = CategoryRulePolicy("workload", "Workload", aim="similarity")
+        result = policy.evaluate({"Team 1": team("workload", 1, 2, 0, 0)})
+
+        self.assertEqual(len(result.violations), 1)
+        self.assertEqual(result.unchecked, [])
+
+    def test_answers_already_over_the_cap_stay_a_violation(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=3, max_per_category=1)
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 1, 0, 0), "Team 2": team("ethnicity", 1, 2, 3)})
+
+        self.assertEqual([v.team_name for v in result.violations], ["Team 1"])
+        self.assertEqual(result.unchecked, [])
+
+    def test_too_few_missing_answers_to_make_up_the_categories_is_a_violation(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=3)
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 1, 1, 0), "Team 2": team("ethnicity", 1, 2, 3)})
+
+        self.assertEqual([v.team_name for v in result.violations], ["Team 1"])
+
+    def test_a_hard_rule_is_not_lowered_to_what_the_cohort_has(self):
+        policy = CategoryRulePolicy("gender", "Gender", aim="diversity", min_categories=2, is_hard=True)
+        result = policy.evaluate({"Team 1": team("gender", 1, 1), "Team 2": team("gender", 1, 1)})
+
+        self.assertEqual([v.team_name for v in result.violations], ["Team 1", "Team 2"])
+        self.assertEqual(result.notes, [])

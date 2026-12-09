@@ -94,3 +94,16 @@ class GenderPolicyTest(TestCase):
         self.assertEqual(result.policy_name, "Gender representation")
         self.assertFalse(result.is_hard)
         self.assertEqual(result.priority, 10)
+
+
+class GenderMissingAnswersTest(TestCase):
+
+    def test_team_where_nobody_gave_a_gender_is_unchecked(self):
+        allocation = {
+            "Team 1": [person("Ann", 0), person("Bob", 0)],
+            "Team 2": [person("Cat", 1), person("Dee", 1)],
+        }
+        result = GenderPolicy(is_hard=False).evaluate(allocation)
+
+        self.assertTrue(result.is_satisfied)
+        self.assertEqual([entry.team_name for entry in result.unchecked], ["Team 1"])

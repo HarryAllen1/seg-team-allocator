@@ -38,9 +38,16 @@ class GenderPolicy(Policy):
         )
 
         for team_name, students in allocation.items():
-            result.violations.extend(
-                self.team_violations(team_name, students, cohort_counts)
-            )
+            violations = self.team_violations(team_name, students, cohort_counts)
+            missing = sum(1 for student in students if gender_of(student) == UNDISCLOSED)
+            if missing and missing == len(students):
+                result.note_unchecked(
+                    team_name,
+                    f"{team_name}: {len(students) - missing} of {len(students)} students gave a gender, "
+                    f"so gender representation could not be fully checked.",
+                )
+            else:
+                result.violations.extend(violations)
         return result
 
     def team_violations(self, team_name, students, cohort_counts):

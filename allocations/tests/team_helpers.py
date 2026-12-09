@@ -1,8 +1,10 @@
-from allocations.choices import Ethnicity
+from allocations.choices import Ethnicity, Gender
 from allocations.models import Project, ProjectTeam, User
 from allocations.tests.helpers import create_user
 
 DISCLOSED_ETHNICITIES = [value for value in Ethnicity.values if value != Ethnicity.NOT_PROVIDED]
+# Two women, then two men, and so on, so nobody is the only one of their gender in a team of 4 or 5.
+PAIRED_GENDERS = [Gender.WOMAN, Gender.WOMAN, Gender.MAN, Gender.MAN]
 
 def default_project():
     """Return the one project that tests about moving and assigning students work in."""
@@ -44,7 +46,8 @@ def create_project_team(project, name, size):
     for number in range(size):
         student = create_user(f'{name}{number}', first_name=f'{name.title()}{number}')
         student.ethnicity = DISCLOSED_ETHNICITIES[number % len(DISCLOSED_ETHNICITIES)]
-        student.save(update_fields=['ethnicity'])
+        student.gender = PAIRED_GENDERS[number % len(PAIRED_GENDERS)]
+        student.save(update_fields=['ethnicity', 'gender'])
         project.members.add(student)
         team.members.add(student)
     return team
