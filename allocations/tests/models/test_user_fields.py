@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 
-from allocations.models import Team, User
+from allocations.models import User
 
 
 def create_test_user():
@@ -16,26 +16,7 @@ def create_test_user():
     )
 
 
-class TeamModelTestCase(TestCase):
-    def test_team_can_have_members(self):
-        team = Team.objects.create(name='Team Alpha')
-        user = create_test_user()
-
-        team.members.add(user)
-
-        self.assertEqual(list(team.members.all()), [user])
-        self.assertEqual(list(user.teams.all()), [team])
-
-    def test_team_name_is_required_and_unique(self):
-        team = Team(name='')
-        with self.assertRaises(ValidationError):
-            team.full_clean()
-
-        Team.objects.create(name='Team Alpha')
-        duplicate = Team(name='Team Alpha')
-        with self.assertRaises(ValidationError):
-            duplicate.full_clean()
-
+class UserFieldsTestCase(TestCase):
     def test_c_score_must_be_between_zero_and_one_hundred(self):
         user = create_test_user()
 

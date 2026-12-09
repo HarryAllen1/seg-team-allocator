@@ -34,15 +34,8 @@ class CohortAllocationTests(TestCase):
     def create_project_with_members(self, students):
         owner = create_staff()
         self.client.force_login(owner)
-        response = self.client.post(reverse('project_list'), {'name': 'Group project'})
-        project = Project.objects.get(name='Group project', created_by=owner)
-        detail_url = reverse('project_detail', args=[project.pk])
-        self.assertRedirects(response, detail_url)
-
-        response = self.client.post(reverse('project_update_members', args=[project.pk]), {
-            'members': list(students.values_list('pk', flat=True)),
-        })
-        self.assertRedirects(response, detail_url)
+        project = Project.objects.create(name='Group project', created_by=owner)
+        project.members.add(*students)
         return project
 
     def configure_c_score_rule(self, project, mode, *, max_spread=10):
@@ -158,3 +151,4 @@ class CohortAllocationTests(TestCase):
         scores = list(team.members.values_list('c_score', flat=True))
         spread = max(scores) - min(scores)
         self.assertEqual(spread, 35)
+        self.assertNotContains(response, 'C-score spread')

@@ -7,66 +7,22 @@
 {% endblock %}
 
 {% block content %}
-  <a href="{% url 'project_detail' project.id %}" class="link-secondary">{{ project.name }}</a>
-  <h1 class="h3 mt-2">Allocation settings</h1>
+  <a href="{% url 'project_detail' project.id %}" class="btn btn-outline-light btn-sm">&larr; Back to {{ project.name }}</a>
+  <h1 class="h3 mt-3 mb-1">Allocation settings</h1>
   <p class="text-body-secondary">
-    Saved settings apply when you assign teams or place a late joiner.
+    The rules for forming the teams of {{ project.name }}. Saving does not change the current teams.
+    Regenerate them to apply the new rules.
   </p>
   {% if project.allocation_rules is None %}
-    <p class="alert alert-info">This project uses the original allocation defaults until you save its settings.</p>
+    <p class="alert alert-info">This project uses the default rules until you save its settings.</p>
   {% endif %}
 
-  <form method="post" class="mb-4" novalidate>
+  <form method="post" novalidate>
     {% csrf_token %}
-    {% for error in form.non_field_errors %}
-      <div class="alert alert-danger" role="alert">{{ error }}</div>
-    {% endfor %}
-
-    <fieldset class="card card-body bg-body-secondary mb-4">
-      <legend class="h5 float-none w-auto mb-2">Team size</legend>
-      <p class="text-body-secondary">These limits are required for every team.</p>
-      <div class="row g-3">
-        <div class="col-sm-6 col-lg-3">
-          {% include 'projects/_allocation_setting.html' with field=form.min_team_size only %}
-        </div>
-        <div class="col-sm-6 col-lg-3">
-          {% include 'projects/_allocation_setting.html' with field=form.max_team_size only %}
-        </div>
-      </div>
-    </fieldset>
-
-    <h2 class="h5">Allocation rules</h2>
-    <p class="text-body-secondary">
-      Hard rules must be met. Soft rules guide choices, with priority 1 first. Give each soft rule a different priority.
-      Ignored rules are skipped.
-    </p>
-    <p class="text-body-secondary">
-      Diversity favours differences within each team. Similarity favours people with similar answers or marks.
-      Gender pairing aims to give students a teammate of the same gender where possible.
-    </p>
-    {% for rule in form.rule_sections %}
-      <fieldset class="card card-body bg-body-secondary mb-3" data-allocation-rule>
-        <legend class="h6 float-none w-auto mb-2">{{ rule.label }}</legend>
-        <div class="row g-3">
-          <div class="col-sm-4 col-lg-3" data-mode>
-            {% include 'projects/_allocation_setting.html' with field=rule.mode only %}
-          </div>
-          <div class="col-sm-4 col-lg-3" data-visible-modes="hard soft" data-aim>
-            {% include 'projects/_allocation_setting.html' with field=rule.aim only %}
-          </div>
-          <div class="col-sm-4 col-lg-3" data-visible-modes="soft">
-            {% include 'projects/_allocation_setting.html' with field=rule.priority only %}
-          </div>
-          {% for aim, field in rule.hard_fields %}
-            <div class="{% if field.name == 'c_score_bands' %}col-12 col-lg-6{% else %}col-sm-4 col-lg-3{% endif %}"
-                 data-visible-modes="hard" data-visible-aim="{{ aim }}">
-              {% include 'projects/_allocation_setting.html' with field=field only %}
-            </div>
-          {% endfor %}
-        </div>
-      </fieldset>
-    {% endfor %}
-    <button type="submit" class="btn btn-primary">Save allocation settings</button>
-    <a href="{% url 'project_detail' project.id %}" class="btn btn-link">Cancel</a>
+    {% include 'partials/allocation_rules.html' %}
+    <div class="d-flex gap-2 mb-4">
+      <button type="submit" class="btn btn-primary">Save allocation settings</button>
+      <a href="{% url 'project_detail' project.id %}" class="btn btn-outline-secondary">Cancel</a>
+    </div>
   </form>
 {% endblock %}

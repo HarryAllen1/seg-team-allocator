@@ -1,7 +1,11 @@
+from unittest.mock import patch
+
 from django.test import TestCase
 from django.urls import reverse
 
 from allocations.models import ProjectTeam, User
+from allocations.services.amendments import AmendmentError
+from allocations.services.project_rules import default_rule_config
 from allocations.tests.helpers import create_superuser, create_user, messages_in
 from allocations.tests.team_helpers import (
     create_project,
@@ -59,6 +63,11 @@ class UserMovePageTestCase(TestCase):
     def test_unknown_team_gets_404(self):
         self.assertEqual(self.client.post(self.url, {'team': 9999}).status_code, 404)
 
+    def test_team_that_is_not_a_number_gets_404(self):
+        self.assertEqual(self.client.post(self.url, {'team': 'abc'}).status_code, 404)
+        self.assertEqual(self.client.post(self.url, {'team': '²'}).status_code, 404)
+        self.assertEqual(self.client.post(self.url).status_code, 404)
+
     def test_user_page_has_a_change_team_button(self):
         response = self.client.get(reverse('user_detail', kwargs={'user_id': self.student.id}))
         self.assertContains(response, 'Change team')
@@ -110,7 +119,16 @@ class UserMoveTestCase(TestCase):
         self.assertEqual(student.project_teams.get(), self.small)
         self.assertContains(response, 'Not moved.')
         self.assertContains(response, 'Move anyway')
-        self.assertContains(response, 'full has 6 students')
+        self.assertContains(response, f'{self.full.name} has 6 students; teams must have no more than 5.')
+
+    def test_move_is_checked_against_the_saved_team_size(self):
+        rules = default_rule_config()
+        rules.update(min_team_size=3, max_team_size=6)
+        self.full.project.allocation_rules = rules
+        self.full.project.save(update_fields=['allocation_rules'])
+        student = self.small.members.first()
+        self.move(student, self.full)
+        self.assertEqual(student.project_teams.get(), self.full)
 
     def test_move_anyway_saves_the_move_and_warns(self):
         student = self.small.members.first()
@@ -153,6 +171,17 @@ class UserMoveTestCase(TestCase):
         response = self.client.get(reverse('user_move', kwargs={'user_id': student.id}))
         self.assertContains(response, 'card bg-success ', count=2)
         self.assertContains(response, 'card bg-danger ', count=1)
+
+    def test_move_rejected_by_the_amendment_is_not_saved_and_shows_the_error(self):
+        student = self.full.members.first()
+        with patch(
+            'allocations.views.user_management_views.amend_allocation',
+            side_effect=AmendmentError('That move is not allowed.'),
+        ):
+            response = self.move(student, self.small)
+
+        self.assertEqual(student.project_teams.get(), self.full)
+        self.assertIn('That move is not allowed.', messages_in(response))
 
 
 class UserAddToTeamTestCase(TestCase):

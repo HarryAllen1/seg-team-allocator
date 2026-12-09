@@ -178,6 +178,27 @@ class RejectedFileTests(unittest.TestCase):
         imported_rows = {s.row_number for s in r.students}
         self.assertEqual(error_rows | imported_rows, {2, 3, 4, 5})
         self.assertEqual(error_rows & imported_rows, set())
+        
+    def test_file_of_only_delimiters_is_reported_empty(self):
+        # Not blank after .strip(), but every cell is empty, so there is no header row.
+        result = parse_cohort_csv(b',,,\n,,,\n')
+        self.assertFalse(result.is_valid)
+        self.assertEqual([e.message for e in result.errors], ['The file is empty.'])
+
+    def test_accepts_str_input_and_strips_bom(self):
+        text = '\ufefffirst_name,last_name,email\nAda,Lovelace,ada@example.com\n'
+        result = parse_cohort_csv(text)
+        self.assertTrue(result.is_valid)
+        self.assertEqual(result.students[0].email, 'ada@example.com')
+
+    def test_header_with_unnamed_column_is_an_error(self):
+        # The trailing comma gives a fourth column with no name.
+        result = parse_cohort_csv(b'first_name,last_name,email,\nAda,Lovelace,ada@example.com,\n')
+        self.assertFalse(result.is_valid)
+        self.assertIn(
+            'A column has no name in the header row.',
+            [e.message for e in result.errors],
+        )
 
 class LabelledCodeTests(unittest.TestCase):
     """The supplied data writes codes with labels, such as '2: Man'."""

@@ -1,4 +1,4 @@
-"""Views for creating and listing projects."""
+"""Views for creating, listing and changing projects."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -8,59 +8,69 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
-from allocations.forms import ProjectForm, ProjectMembersForm
+from allocations.forms import ProjectForm
 from allocations.models import Project, ProjectTeam
 from allocations.project_allocation_form import ProjectAllocationSettingsForm
+from allocations.services.project_choice import selected_project
 from allocations.services.project_results import (
     project_team_statuses,
     run_project_allocation,
 )
 from allocations.services.return_to import page_to_return_to
 from allocations.services.team_status import TEAMS_PER_PAGE
+from allocations.services.team_warnings import warning_groups, warning_total
 from allocations.views.project_transactions import (
     ProjectAllocationState,
     project_write,
     retry_project_write,
 )
+from allocations.views.user_management_views import staff_required
 
 
 @login_required
 def project_list(request):
-    """List projects. Staff can create them while students only see projects they belong to."""
-
+    """List projects, with the one staff are working in first. Students only see projects they belong to."""
     user = request.user
-    if request.method == 'POST':
-        if user.is_student:
-            raise PermissionDenied
-        form = ProjectForm(request.POST)
-        if form.is_valid():
-            project = form.save(commit=False)
-            project.created_by = request.user
-            project.save()
-            messages.success(request, 'The project has been created.')
-            return redirect('project_detail', project_id=project.pk)
-    else:
-        form = None if user.is_student else ProjectForm()
-
+    current = None if user.is_student else selected_project(request)
     projects = user.member_projects.all() if user.is_student else Project.objects.all()
     projects = projects.select_related('created_by').prefetch_related('members', 'teams')
     projects = projects.order_by('-created_at', 'name')
     return render(request, 'projects/project_list.html', {
-        'form': form,
-        'projects': projects,
+        'current': current,
+        'can_manage': current is not None and current.can_be_managed_by(user),
+        'has_teams': current is not None and current.teams.exists(),
+        'projects': [project for project in projects if project != current],
     })
+
+
+@staff_required
+def project_create(request):
+    """Ask for a new project's name and rules, then go on to adding its students."""
+    data = request.POST if request.method == 'POST' else None
+    project_form = ProjectForm(data)
+    rules_form = ProjectAllocationSettingsForm(data, settings=None)
+    if request.method == 'POST' and project_form.is_valid() and rules_form.is_valid():
+        project = project_form.save(commit=False)
+        project.created_by = request.user
+        project.allocation_rules = rules_form.settings
+        project.save()
+        request.session['project_id'] = project.pk
+        messages.success(request, f'{project.name} has been created. Now add its students.')
+        return redirect('project_add_users', project_id=project.pk)
+    return render(request, 'projects/project_create.html', {'project_form': project_form, 'rules_form': rules_form})
 
 
 @login_required
 def project_detail(request, project_id):
-    """Show a creator all project teams, or a member only their own team."""
+    """Show the creator or a superuser all project teams, or a member only their own team."""
     project = get_object_or_404(
         Project.objects.select_related('created_by').prefetch_related('members'),
         pk=project_id,
     )
     context = _project_detail_context(project, request.user, pages=request.GET)
-    if not context['is_creator'] and not context['is_member'] and context['own_team'] is None:
+    if not context['can_manage'] and not context['is_member'] and context['own_team'] is None:
         raise PermissionDenied
+    request.session['project_id'] = project.pk
 
     return render(
         request,
@@ -69,20 +79,21 @@ def project_detail(request, project_id):
     )
 
 
-def _project_detail_context(project, user, *, project_form=None, members_form=None, pages=None):
+def _project_detail_context(project, user, *, project_form=None, pages=None):
     pages = pages or {}
-    is_creator = project.created_by == user
-    if is_creator:
+    can_manage = project.can_be_managed_by(user)
+    if can_manage:
         project_form = ProjectForm(instance=project) if project_form is None else project_form
-        members_form = ProjectMembersForm(project=project) if members_form is None else members_form
 
     own_team = None
     statuses = ()
     unassigned_members = ()
-    if is_creator:
+    groups = ()
+    if can_manage:
         # Keep team creation order across pages.
         checked = project_team_statuses(project.teams.order_by('pk'), project.allocation_rules)
         statuses = Paginator(checked, TEAMS_PER_PAGE).get_page(pages.get('page'))
+        groups = warning_groups(project.teams.order_by('pk'), project.allocation_rules)
         without_team = project.members.exclude(
             pk__in=project.teams.values('members__pk'),
         ).order_by('first_name', 'last_name', 'id')
@@ -96,24 +107,25 @@ def _project_detail_context(project, user, *, project_form=None, members_form=No
     is_member = project.members.filter(pk=user.pk).exists() or own_team is not None
     return {
         'project': project,
-        'is_creator': is_creator,
-        'can_assign_teams': is_creator and (not user.is_student or project.allocation_rules is None),
+        'can_manage': can_manage,
+        'can_assign_teams': can_manage and (not user.is_student or project.allocation_rules is None),
         'is_member': is_member,
         'project_form': project_form,
-        'members_form': members_form,
         'has_teams': project.teams.exists(),
         'member_count': project.members.count(),
         'team_count': project.teams.count(),
         'statuses': statuses,
+        'warning_groups': groups,
+        'warning_total': warning_total(groups),
         'own_team': own_team,
         'unassigned_members': unassigned_members,
     }
 
 
-def _project_for_creator(request, project_id, *, for_update=False):
+def _project_for_manager(request, project_id, *, for_update=False):
     projects = Project.objects.select_for_update() if for_update else Project.objects.all()
     project = get_object_or_404(projects, pk=project_id)
-    if project.created_by_id != request.user.pk:
+    if not project.can_be_managed_by(request.user):
         raise PermissionDenied
     return project
 
@@ -122,8 +134,8 @@ def _project_for_creator(request, project_id, *, for_update=False):
 @require_POST
 @project_write
 def project_update(request, project_id, *, notify):
-    """Update a project's name; only its creator may do so."""
-    project = _project_for_creator(request, project_id, for_update=True)
+    """Update a project's name; only its creator or a superuser may do so."""
+    project = _project_for_manager(request, project_id, for_update=True)
     form = ProjectForm(request.POST, instance=project)
     if form.is_valid():
         form.save(commit=False).save(update_fields=['name'])
@@ -140,10 +152,10 @@ def project_update(request, project_id, *, notify):
 @require_http_methods(['GET', 'HEAD', 'POST'])
 @project_write
 def project_allocation_settings(request, project_id, *, notify):
-    # let a staff project creator configure allocation rules
+    # let the staff creator or a superuser configure allocation rules
     if request.user.is_student:
         raise PermissionDenied
-    project = _project_for_creator(request, project_id, for_update=request.method == 'POST')
+    project = _project_for_manager(request, project_id, for_update=request.method == 'POST')
     form = ProjectAllocationSettingsForm(
         request.POST if request.method == 'POST' else None,
         settings=project.allocation_rules,
@@ -151,27 +163,9 @@ def project_allocation_settings(request, project_id, *, notify):
     if request.method == 'POST' and form.is_valid():
         project.allocation_rules = form.settings
         project.save(update_fields=['allocation_rules'])
-        notify(messages.SUCCESS, 'Allocation settings saved.')
+        notify(messages.SUCCESS, 'Allocation settings saved. Regenerate the teams to apply them.')
         return redirect('project_detail', project_id=project.pk)
     return render(request, 'projects/project_allocation_settings.html', {'project': project, 'form': form})
-
-
-@login_required
-@require_POST
-@project_write
-def project_update_members(request, project_id, *, notify):
-    """Update project assignments; only its creator may do so."""
-    project = _project_for_creator(request, project_id, for_update=True)
-    form = ProjectMembersForm(request.POST, project=project)
-    if form.is_valid():
-        form.save()
-        notify(messages.SUCCESS, 'Users have been added to the project.')
-        return redirect('project_detail', project_id=project.pk)
-    return render(
-        request,
-        'projects/project_detail.html',
-        _project_detail_context(project, request.user, members_form=form),
-    )
 
 
 @login_required
@@ -179,7 +173,7 @@ def project_update_members(request, project_id, *, notify):
 @retry_project_write
 def project_assign_teams(request, project_id, *, notify):
     """Assign or regenerate a project's teams, and report how well they follow the policies."""
-    project = _project_for_creator(request, project_id)
+    project = _project_for_manager(request, project_id)
     if project.allocation_rules is not None and request.user.is_student:
         raise PermissionDenied
     state = ProjectAllocationState(project)
@@ -198,12 +192,15 @@ def project_assign_teams(request, project_id, *, notify):
 
     action = 'regenerated' if state.teams else 'assigned'
     notify(messages.SUCCESS, f'Teams have been {action} for this project.')
-    if run.evaluation is not None:
-        if not run.evaluation.is_valid:
-            notify(messages.ERROR, 'The allocation breaks a hard condition. Review the teams before using them.')
-        soft_issues = sum(len(result.violations) for result in run.evaluation.soft_results)
-        if soft_issues:
-            notify(messages.WARNING, f'{soft_issues} soft rule issue(s) could not be fully met.')
+    if run.evaluation is not None and not run.evaluation.is_valid:
+        notify(messages.ERROR, 'The allocation breaks a hard condition. Review the teams before using them.')
+    groups = warning_groups(project.teams.order_by('pk'), project.allocation_rules)
+    if groups:
+        notify(
+            messages.WARNING,
+            f'The teams have {warning_total(groups)} warning(s) across {len(groups)} rule(s). '
+            'Open Warnings on this page to see them.',
+        )
     if run.warnings:
         notify(messages.WARNING, f'The allocation has {len(run.warnings)} warning(s): {" ".join(run.warnings)}')
     if run.search_limited:
@@ -215,8 +212,8 @@ def project_assign_teams(request, project_id, *, notify):
 @require_POST
 @project_write
 def project_remove_member(request, project_id, user_id, *, notify):
-    """Remove a user from a project; only its creator may do so."""
-    project = _project_for_creator(request, project_id, for_update=True)
+    """Remove a user from a project; only its creator or a superuser may do so."""
+    project = _project_for_manager(request, project_id, for_update=True)
     member = get_object_or_404(project.members, pk=user_id)
     project.members.remove(member)
     for team in project.teams.filter(members=member):
@@ -229,8 +226,8 @@ def project_remove_member(request, project_id, user_id, *, notify):
 @require_POST
 @project_write
 def project_delete(request, project_id, *, notify):
-    """Delete a project; only its creator may do so."""
-    project = _project_for_creator(request, project_id, for_update=True)
+    """Delete a project; only its creator or a superuser may do so."""
+    project = _project_for_manager(request, project_id, for_update=True)
     project.delete()
     notify(messages.SUCCESS, 'The project has been deleted.')
     return redirect('project_list')

@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import Team, User
+from .models import User
 
 
 @admin.register(User)
@@ -12,9 +12,3 @@ class CustomUserAdmin(UserAdmin):
     add_fieldsets = UserAdmin.add_fieldsets + (
         ('Allocation profile', {'fields': ('gender', 'ethnicity', 'c_score', 'committed', 'workload')}),
     )
-
-
-@admin.register(Team)
-class TeamAdmin(admin.ModelAdmin):
-    list_display = ('name',)
-    filter_horizontal = ('members',)

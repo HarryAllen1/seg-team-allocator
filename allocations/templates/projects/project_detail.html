@@ -9,7 +9,7 @@
       <h1 class="h3 mt-3 mb-1">{{ project.name }}</h1>
       <p class="text-body-secondary mb-0">
         Created by {{ project.created_by.username }} on {{ project.created_at|date:"j M Y" }}
-        {% if is_creator %}· {{ member_count }} members · {{ team_count }} teams{% endif %}
+        {% if can_manage %}· {{ member_count }} members · {{ team_count }} teams{% endif %}
       </p>
     </div>
     {% if is_member %}
@@ -17,7 +17,7 @@
     {% endif %}
   </div>
 
-  {% if is_creator %}
+  {% if can_manage %}
     <div class="d-flex flex-wrap gap-2 mb-4">
       {% if can_assign_teams %}
         <form method="post" action="{% url 'project_assign_teams' project.id %}">
@@ -32,7 +32,7 @@
         </form>
       {% endif %}
       {% if not user.is_student %}
-        <a class="btn btn-outline-secondary" href="{% url 'project_allocation_settings' project.id %}">Allocation settings</a>
+        <a class="btn btn-outline-primary" href="{% url 'project_allocation_settings' project.id %}">Allocation settings</a>
       {% endif %}
       <a class="btn btn-outline-primary" href="{% url 'project_add_users' project.id %}">Add users</a>
       <a class="btn btn-outline-primary" href="{% url 'project_import_cohort' project.id %}">Import students</a>
@@ -40,9 +40,6 @@
         <a class="btn btn-outline-primary" href="{% url 'export_project_allocation' project.id %}">Download CSV</a>
       {% endif %}
     </div>
-    {% for error in members_form.members.errors %}
-      <div class="alert alert-danger">{{ error }}</div>
-    {% endfor %}
     {% if can_assign_teams and has_teams %}
       <div class="modal fade" id="regenerate-teams-{{ project.id }}" tabindex="-1" aria-labelledby="regenerate-teams-title-{{ project.id }}" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -66,6 +63,7 @@
       </div>
     {% endif %}
 
+    {% include 'partials/team_warnings.html' %}
     {% if statuses %}
       {% include 'partials/team_cards.html' %}
     {% else %}
@@ -118,7 +116,7 @@
 
     <h2 class="h5 border-top pt-3 mt-4">Manage project</h2>
     <details class="mb-3" {% if project_form.errors %}open{% endif %}>
-      <summary class="btn btn-outline-secondary">Rename project</summary>
+      <summary class="btn btn-outline-primary">Rename project</summary>
       <form method="post" action="{% url 'project_update' project.id %}" class="card card-body bg-body-secondary mt-2">
         {% csrf_token %}
         <div class="mb-3">

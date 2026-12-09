@@ -27,7 +27,6 @@ class StaffPermissionsTestCase(TestCase):
     def test_staff_can_use_the_allocation_pages(self):
         urls = [
             reverse('upload_cohort'),
-            reverse('export_allocation'),
             reverse('allocations'),
             reverse('user_list'),
             reverse('user_detail', args=[self.student.id]),

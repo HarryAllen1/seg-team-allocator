@@ -1,0 +1,22 @@
+{# The rules the teams break, grouped by rule. "warning_groups" and "warning_total" come from services/team_warnings.py. #}
+{% if warning_groups %}
+  <details class="w-100 mb-4">
+    <summary class="btn btn-outline-warning dropdown-toggle w-100 d-flex justify-content-between align-items-center">Warnings ({{ warning_total }})</summary>
+    <div class="card card-body bg-body-secondary mt-2">
+      {% for group in warning_groups %}
+        <details {% if not forloop.last %}class="mb-2"{% endif %}>
+          <summary class="fw-semibold">
+            {{ group.name }}
+            <span class="badge {% if group.is_hard %}text-bg-danger{% else %}text-bg-warning{% endif %}">{% if group.is_hard %}Hard rule{% else %}Soft rule{% endif %}</span>
+            <span class="text-body-secondary fw-normal">{{ group.teams|length }} team{{ group.teams|length|pluralize }}</span>
+          </summary>
+          <ul class="small mt-2 mb-0">
+            {% for item in group.teams %}
+              <li>{{ item.messages|join:' ' }}</li>
+            {% endfor %}
+          </ul>
+        </details>
+      {% endfor %}
+    </div>
+  </details>
+{% endif %}

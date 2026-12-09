@@ -5,6 +5,7 @@ from django.db import transaction
 from allocations.models import ProjectTeam
 from allocations.services.allocation import AllocationError
 from allocations.services.late_allocation import allocate_late_student
+from allocations.services.project_rules import options_for_rules
 from allocations.services.team_names import next_team_name as next_generated_team_name
 
 
@@ -25,7 +26,7 @@ def suggest_team(student, project):
     if not teams:
         raise AllocationError('There are no teams yet. Run the allocation first.')
 
-    new_rosters = allocate_late_student(rosters, student).teams
+    new_rosters = allocate_late_student(rosters, student, options_for_rules(project.allocation_rules)).teams
 
     # The allocator returns the old teams in the same order.
     for number, team in enumerate(teams):

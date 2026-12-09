@@ -46,9 +46,3 @@ class ProjectTeamStatusesTestCase(TestCase):
         states = {status.team.name: status.state for status in project_team_statuses(teams, rules_with_sizes(2, 2))}
         self.assertEqual(states['beta'], 'invalid')
         self.assertNotEqual(states['alpha'], 'invalid')
-
-    def test_custom_rules_are_evaluated(self):
-        create_team('alpha', 2)
-        teams = default_project().teams.order_by('pk')
-        status = project_team_statuses(teams, rules_with_sizes(2, 2))[0]
-        self.assertTrue(status.evaluated)

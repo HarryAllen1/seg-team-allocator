@@ -56,10 +56,14 @@ class ProjectImportAccessTests(ProjectImportTestCase):
         self.assertRedirects(self.client.get(self.url), log_in_url_for(self.url))
         self.assertRedirects(self.client.post(self.url, {}), log_in_url_for(self.url))
 
-    def test_only_the_creator_may_use_it(self):
-        others = [create_user('student'), create_superuser(), create_user('otherstaff')]
-        others[2].is_staff = True
-        others[2].save()
+    def test_a_superuser_who_did_not_create_the_project_may_use_it(self):
+        self.client.force_login(create_superuser())
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_students_and_other_staff_may_not_use_it(self):
+        others = [create_user('student'), create_user('otherstaff')]
+        others[1].is_staff = True
+        others[1].save()
         before = User.objects.count()
         for other in others:
             with self.subTest(user=other.username):

@@ -1,7 +1,6 @@
 @supports selector(:has(*)) {
   [data-allocation-rule]:has([data-mode] option[value="ignore"]:checked) [data-visible-modes],
   [data-allocation-rule]:not(:has([data-mode] option[value="soft"]:checked)) [data-visible-modes="soft"],
-  [data-allocation-rule]:not(:has([data-mode] option[value="hard"]:checked)) [data-visible-modes="hard"],
   [data-allocation-rule]:not(:has([data-aim] option[value="similarity"]:checked)) [data-visible-aim="similarity"],
   [data-allocation-rule]:not(:has([data-aim] option[value="diversity"]:checked)) [data-visible-aim="diversity"] {
     display: none;

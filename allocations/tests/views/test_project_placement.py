@@ -89,3 +89,19 @@ class ProjectPlacementTests(TestCase):
         self.creator.is_staff = False
         self.creator.save(update_fields=['is_staff'])
         self.assertEqual(self.client.post(self.url).status_code, 403)
+
+    def test_placement_needs_saved_rules_and_initial_teams(self):
+        message = 'Save project rules and assign the initial teams before placing a late joiner.'
+        no_rules = Project.objects.create(name='No rules', created_by=self.creator)
+        no_teams = Project.objects.create(
+            name='No teams', created_by=self.creator, allocation_rules=default_rule_config(),
+        )
+        for project in (no_rules, no_teams):
+            project.members.add(self.members[-1])
+            with self.subTest(project=project.name):
+                url = reverse('project_place_member', args=[project.pk, self.members[-1].pk])
+
+                response = self.client.post(url, follow=True)
+
+                self.assertContains(response, message)
+                self.assertFalse(project.teams.exists())

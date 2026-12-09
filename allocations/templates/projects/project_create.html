@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Create project{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'allocations/project-allocation-settings.css' %}">
+{% endblock %}
+
+{% block content %}
+  <a href="{% url 'project_list' %}" class="btn btn-outline-light btn-sm">&larr; Projects</a>
+  <h1 class="h3 mt-3 mb-1">Create project</h1>
+  <p class="text-body-secondary">Name the project and choose its rules. Next you add its students.</p>
+
+  <form method="post" novalidate>
+    {% csrf_token %}
+    <div class="card card-body bg-body-secondary mb-4">
+      <label for="{{ project_form.name.id_for_label }}" class="form-label">Project name</label>
+      {{ project_form.name }}
+      {% for error in project_form.name.errors %}
+        <div class="text-danger small">{{ error }}</div>
+      {% endfor %}
+    </div>
+    {% include 'partials/allocation_rules.html' with form=rules_form %}
+    <div class="d-flex gap-2 mb-4">
+      <button type="submit" class="btn btn-primary">Create project</button>
+      <a href="{% url 'project_list' %}" class="btn btn-outline-secondary">Cancel</a>
+    </div>
+  </form>
+{% endblock %}
