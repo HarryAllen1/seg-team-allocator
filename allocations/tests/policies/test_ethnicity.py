@@ -62,8 +62,9 @@ class EthnicityDiversityPolicyTest(TestCase):
         }
         result = self.policy.evaluate(allocation)
 
-        self.assertEqual(len(result.violations), 1)
-        self.assertEqual(result.violations[0].team_name, "Team 1")
+        # The two undisclosed students could still add a category, so Team 1 is not fully checked.
+        self.assertTrue(result.is_satisfied)
+        self.assertEqual([entry.team_name for entry in result.unchecked], ["Team 1"])
 
     def test_two_disclosed_categories_among_undisclosed_is_satisfied(self):
         result = self.policy.evaluate({
@@ -141,3 +142,16 @@ class EthnicityDiversityPolicyTest(TestCase):
         })
         self.assertFalse(result.is_hard)
         self.assertEqual(result.policy_name, "Ethnicity diversity")
+
+
+class EthnicityMissingAnswersTest(TestCase):
+
+    def test_team_where_nobody_disclosed_is_unchecked(self):
+        allocation = {
+            "Team 1": [{"ethnicity": 0}, {"ethnicity": 0}],
+            "Team 2": [{"ethnicity": 1}, {"ethnicity": 2}],
+        }
+        result = EthnicityDiversityPolicy().evaluate(allocation)
+
+        self.assertTrue(result.is_satisfied)
+        self.assertEqual([entry.team_name for entry in result.unchecked], ["Team 1"])

@@ -15,10 +15,19 @@ class PolicyResult:
     priority: int = 1
     violations: list[Violation] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    unchecked: list[Violation] = field(default_factory=list)
 
     @property
     def is_satisfied(self):
         return len(self.violations) == 0
+
+    def note_unchecked(self, team_name, message):
+        """Record that missing information stopped this rule being fully checked for a team.
+
+        The team neither breaks nor meets the rule. The message is also kept as a note.
+        """
+        self.unchecked.append(Violation(team_name, message, 0))
+        self.notes.append(message)
 
 
 class Policy:

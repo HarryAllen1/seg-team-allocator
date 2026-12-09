@@ -148,6 +148,7 @@ class UserMoveTestCase(TestCase):
         woman = self.full.members.first()
         woman.gender = User.Gender.WOMAN
         woman.save()
+        self.small.members.update(gender=User.Gender.MAN)
 
         response = self.move(woman, self.small)
 

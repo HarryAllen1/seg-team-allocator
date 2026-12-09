@@ -14,6 +14,7 @@ LABELS = {
     'valid': 'Follows all rules',
     'warning': 'Soft rule not met',
     'invalid': 'Breaks a hard rule',
+    'unchecked': 'Not fully checked',
 }
 
 
@@ -61,17 +62,22 @@ class TeamStatus:
     team: ProjectTeam
     hard_problems: list[str] = field(default_factory=list)
     soft_problems: list[str] = field(default_factory=list)
+    unchecked: list[str] = field(default_factory=list)
 
     @property
     def problems(self):
-        return self.hard_problems + self.soft_problems
+        return self.hard_problems + self.soft_problems + self.unchecked
 
     @property
     def state(self):
-        """'invalid' if a hard rule is broken, 'warning' if only soft rules are, otherwise 'valid'."""
+        """'invalid' if a hard rule is broken, 'warning' if only soft rules are,
+        'unchecked' if missing answers stopped a rule being checked, otherwise 'valid'.
+        """
         if self.hard_problems:
             return 'invalid'
-        return 'warning' if self.soft_problems else 'valid'
+        if self.soft_problems:
+            return 'warning'
+        return 'unchecked' if self.unchecked else 'valid'
 
     @property
     def label(self):
@@ -89,4 +95,6 @@ def team_statuses(teams, policies):
                 status.hard_problems.append(violation.message)
             else:
                 status.soft_problems.append(violation.message)
+        for entry in result.unchecked:
+            statuses[entry.team_name].unchecked.append(entry.message)
     return list(statuses.values())

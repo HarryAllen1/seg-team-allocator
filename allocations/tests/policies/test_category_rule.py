@@ -60,7 +60,7 @@ class DiversityRuleTest(TestCase):
 
     def test_too_few_categories_is_a_violation(self):
         policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=2)
-        result = policy.evaluate({"Team 1": team("ethnicity", 4, 4, 4, 4)})
+        result = policy.evaluate({"Team 1": team("ethnicity", 4, 4, 4, 4), "Team 2": team("ethnicity", 1, 2)})
 
         self.assertEqual(result.violations[0].severity, 1)
         self.assertIn("1 disclosed ethnicity categories", result.violations[0].message)
@@ -76,7 +76,7 @@ class DiversityRuleTest(TestCase):
     def test_both_problems_add_up(self):
         policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity",
                                     min_categories=2, max_per_category=2)
-        result = policy.evaluate({"Team 1": team("ethnicity", 1, 1, 1, 1)})
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 1, 1, 1), "Team 2": team("ethnicity", 1, 2)})
 
         self.assertEqual(result.violations[0].severity, 1 + 2)      # 1 category short, 2 over the cap
 
@@ -91,3 +91,70 @@ class DiversityRuleTest(TestCase):
 
         self.assertTrue(result.is_hard)
         self.assertEqual(result.priority, 5)
+
+
+class MissingAnswersTest(TestCase):
+
+    def test_team_with_no_answers_is_unchecked_not_broken(self):
+        for aim in ("similarity", "diversity"):
+            with self.subTest(aim=aim):
+                policy = CategoryRulePolicy("workload", "Workload", aim=aim)
+                result = policy.evaluate({"Team 1": team("workload", 0, 0, 0), "Team 2": team("workload", 1, 2)})
+
+                self.assertEqual([v.team_name for v in result.violations if v.team_name == "Team 1"], [])
+                self.assertEqual([entry.team_name for entry in result.unchecked], ["Team 1"])
+                self.assertIn("could not be fully checked", result.unchecked[0].message)
+
+    def test_too_few_answers_for_diversity_is_unchecked(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=2)
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 0, 0), "Team 2": team("ethnicity", 1, 2)})
+
+        self.assertTrue(result.is_satisfied)
+        self.assertEqual([entry.team_name for entry in result.unchecked], ["Team 1"])
+
+    def test_cohort_with_few_categories_lowers_what_each_team_needs(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=3)
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 2), "Team 2": team("ethnicity", 1, 2)})
+
+        self.assertTrue(result.is_satisfied)
+        self.assertIn("only has 2 disclosed ethnicity categories", result.notes[0])
+
+    def test_some_missing_answers_for_similarity_are_unchecked(self):
+        policy = CategoryRulePolicy("workload", "Workload", aim="similarity")
+        result = policy.evaluate({"Team 1": team("workload", 2, 0, 0, 0)})
+
+        self.assertTrue(result.is_satisfied)
+        self.assertEqual([entry.team_name for entry in result.unchecked], ["Team 1"])
+
+    def test_answers_that_already_differ_stay_a_violation(self):
+        policy = CategoryRulePolicy("workload", "Workload", aim="similarity")
+        result = policy.evaluate({"Team 1": team("workload", 1, 2, 0, 0)})
+
+        self.assertEqual(len(result.violations), 1)
+        self.assertEqual(result.unchecked, [])
+
+    def test_answers_already_over_the_cap_stay_a_violation(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=3, max_per_category=1)
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 1, 0, 0), "Team 2": team("ethnicity", 1, 2, 3)})
+
+        self.assertEqual([v.team_name for v in result.violations], ["Team 1"])
+        self.assertEqual(result.unchecked, [])
+
+    def test_too_few_missing_answers_to_make_up_the_categories_is_a_violation(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=3)
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 1, 1, 0), "Team 2": team("ethnicity", 1, 2, 3)})
+
+        self.assertEqual([v.team_name for v in result.violations], ["Team 1"])
+
+    def test_a_hard_rule_is_not_lowered_to_what_the_cohort_has(self):
+        policy = CategoryRulePolicy("gender", "Gender", aim="diversity", min_categories=2, is_hard=True)
+        result = policy.evaluate({"Team 1": team("gender", 1, 1), "Team 2": team("gender", 1, 1)})
+
+        self.assertEqual([v.team_name for v in result.violations], ["Team 1", "Team 2"])
+        self.assertEqual(result.notes, [])
+
+    def test_team_with_no_answers_is_unchecked_even_if_nobody_in_the_cohort_answered(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=2)
+        result = policy.evaluate({"Team 1": team("ethnicity", 0, 0, 0), "Team 2": team("ethnicity", 0, 0, 0)})
+
+        self.assertEqual([entry.team_name for entry in result.unchecked], ["Team 1", "Team 2"])

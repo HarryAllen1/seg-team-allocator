@@ -171,6 +171,14 @@ class AllocationsPageTestCase(TestCase):
         self.save_team_size(4, 5)
         self.assertNotContains(self.client.get(self.url), 'card bg-warning ')
 
+    def test_team_with_missing_answers_is_grey_and_says_why(self):
+        self.create_team('alpha', 4).members.update(ethnicity=0)
+        response = self.client.get(self.url)
+        self.assertContains(response, 'card bg-secondary ', count=1)
+        self.assertContains(response, 'Not fully checked')
+        self.assertContains(response, 'so diversity could not be fully checked')
+        self.assertNotContains(response, 'Follows all rules')
+        
     def test_members_are_links_to_their_user_page(self):
         team = self.create_team('alpha', 4)
         member = team.members.first()

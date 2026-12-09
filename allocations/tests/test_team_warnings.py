@@ -57,7 +57,7 @@ class TeamWarningsTestCase(TestCase):
         for team in self.teams:
             for number in range(4):
                 team.members.add(create_user(f'team{team.pk}student{number}'))
-            self.change(team, ethnicity=DIFFERENT_ETHNICITIES)
+            self.change(team, ethnicity=DIFFERENT_ETHNICITIES, workload=Workload.MEET, gender=Gender.WOMAN)
 
     def change(self, team, **attributes):
         """Give the students of a team these values: one value for all of them, or a list with one each."""
@@ -181,13 +181,17 @@ class SavedRulesTests(TeamWarningsTestCase):
         )
 
     def test_a_soft_rule_that_is_not_met_is_a_soft_group(self):
-        self.change(self.teams[1], ethnicity=Ethnicity.NOT_PROVIDED)
+        self.change(self.teams[1], ethnicity=Ethnicity.ASIAN)
         rules = default_rule_config()
         self.assertEqual(self.found(rules), [('Ethnicity diversity', False, ['Team 2'])])
         self.assertEqual(
             self.messages_of(rules, 'Ethnicity diversity')['Team 2'],
-            ('Team 2 has 0 disclosed ethnicity categories (at least 2 expected).',),
+            ('Team 2 has 1 disclosed ethnicity categories (at least 2 expected).',),
         )
+
+    def test_a_team_with_missing_answers_is_not_a_warning(self):
+        self.change(self.teams[1], ethnicity=Ethnicity.NOT_PROVIDED)
+        self.assertEqual(self.found(default_rule_config()), [])
 
     def test_a_rule_that_is_ignored_is_not_checked(self):
         self.change(self.teams[0], workload=[Workload.REDUCED, Workload.MEET, Workload.EXCEED, Workload.MEET])
@@ -236,7 +240,7 @@ class SavedRulesTests(TeamWarningsTestCase):
         self.assertEqual(self.found(rules), [])
 
     def test_hard_groups_come_before_soft_groups(self):
-        self.change(self.teams[0], committed=[True, False, True, True], ethnicity=Ethnicity.NOT_PROVIDED)
+        self.change(self.teams[0], committed=[True, False, True, True], ethnicity=Ethnicity.ASIAN)
         self.assertEqual(
             [(name, hard) for name, hard, _ in self.found(default_rule_config())],
             [('Commitment similarity', True), ('Ethnicity diversity', False)],
@@ -349,7 +353,8 @@ class SavedRulesTeamCardsTests(TeamWarningsTestCase):
 
     def test_cards_follow_the_saved_rules(self):
         self.change(self.teams[0], committed=[True, True, False, False])
-        self.change(self.teams[1], ethnicity=Ethnicity.NOT_PROVIDED)
+        self.change(self.teams[1], ethnicity=Ethnicity.ASIAN)
+        self.change(self.teams[2], workload=Workload.NOT_PROVIDED)
         statuses = self.statuses(default_rule_config())
         self.assertEqual(statuses['Team 1'].state, 'invalid')
         self.assertEqual(statuses['Team 1'].label, 'Breaks a hard rule')
@@ -357,8 +362,12 @@ class SavedRulesTeamCardsTests(TeamWarningsTestCase):
             statuses['Team 1'].hard_problems, ['Team 1 has 2 different commitment answers; at most 1 expected.']
         )
         self.assertEqual(statuses['Team 2'].state, 'warning')
-        self.assertEqual(statuses['Team 3'].state, 'valid')
-        self.assertEqual(statuses['Team 3'].label, 'Follows all rules')
+        self.assertEqual(statuses['Team 3'].state, 'unchecked')
+        self.assertEqual(statuses['Team 3'].label, 'Not fully checked')
+        self.assertEqual(
+            statuses['Team 3'].unchecked,
+            ['Team 3: 0 of 4 students gave a workload answer, so the workload rule could not be fully checked.'],
+        )
 
     def test_cards_keep_the_order_the_teams_were_made(self):
         statuses = self.statuses(default_rule_config())
