@@ -14,7 +14,7 @@ The members of the team are, in alphabetical order:
 
 ## Deployment
 
-The system has been deployed at [_insert url here_](*url*)
+The system has been deployed on [python anywhere](https://harryallen.pythonanywhere.com/)
 
 ## Getting started
 
@@ -34,10 +34,10 @@ Students can create their own account from the home page. Student accounts can
 view and update only their own profile; cohort import and allocation export are
 restricted to superusers and staff.
 
-During import, a row is skipped, with its reason in ``SaveResult.skipped``, and the rest of
+During import, a row is skipped, with its reason in `SaveResult.skipped`, and the rest of
 the file is still saved, if its email:
 
-- belongs to a staff or superuser account (not ``User.is_student``), which a cohort file must never change, or
+- belongs to a staff or superuser account (not `User.is_student`), which a cohort file must never change, or
 - is not used by any account yet, but is already another account's username,
   which would clash with the new student's username.
 
