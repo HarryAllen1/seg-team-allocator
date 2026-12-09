@@ -128,3 +128,21 @@ class MissingScoresTest(TestCase):
     def test_more_missing_bands_than_missing_scores_is_a_violation(self):
         result = AttainmentBandsPolicy(bands=BANDS).evaluate({"Team 1": scored(52, 55, None)})
         self.assertEqual(len(result.violations), 1)
+        
+class BandsCheckTeamTest(TestCase):
+
+    def setUp(self):
+        self.policy = AttainmentBandsPolicy(bands=BANDS)
+
+    def test_check_team_returns_none_when_every_band_is_covered(self):
+        self.assertIsNone(self.policy.check_team("Team 1", scored(35, 52, 81)))
+
+    def test_check_team_ignores_missing_scores(self):
+        team = scored(35, 52, 81) + [{"c_score": None}, {}]
+        self.assertIsNone(self.policy.check_team("Team 1", team))
+
+    def test_check_team_returns_a_violation_for_missing_bands(self):
+        violation = self.policy.check_team("Team 2", scored(52, 58))
+
+        self.assertEqual(violation.team_name, "Team 2")
+        self.assertEqual(violation.severity, 2)
