@@ -158,3 +158,50 @@ class MissingAnswersTest(TestCase):
         result = policy.evaluate({"Team 1": team("ethnicity", 0, 0, 0), "Team 2": team("ethnicity", 0, 0, 0)})
 
         self.assertEqual([entry.team_name for entry in result.unchecked], ["Team 1", "Team 2"])
+    
+class MissingAnswersCapTest(TestCase):
+    """Missing answers when the team already has enough categories."""
+
+    def test_missing_answers_that_could_push_a_category_over_the_cap_are_unchecked(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity",
+                                    min_categories=2, max_per_category=2)
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 2, 2, 0)})
+
+        self.assertTrue(result.is_satisfied)
+        self.assertEqual([entry.team_name for entry in result.unchecked], ["Team 1"])
+
+    def test_missing_answers_that_cannot_break_the_cap_are_not_flagged(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity",
+                                    min_categories=2, max_per_category=3)
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 2, 2, 0)})   # 2 + 1 missing = 3, cap 3
+
+        self.assertTrue(result.is_satisfied)
+        self.assertEqual(result.unchecked, [])
+
+    def test_missing_answers_with_no_cap_are_not_flagged_once_categories_are_met(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=2)
+        result = policy.evaluate({"Team 1": team("ethnicity", 1, 2, 0)})
+
+        self.assertTrue(result.is_satisfied)
+        self.assertEqual(result.unchecked, [])
+
+
+class CheckTeamTest(TestCase):
+
+    def test_similarity_check_team_returns_a_violation_for_differing_answers(self):
+        policy = CategoryRulePolicy("workload", "Workload", aim="similarity", max_categories=1)
+        violation = policy.check_team("Team 1", team("workload", 1, 2, 0))
+
+        self.assertEqual(violation.team_name, "Team 1")
+        self.assertEqual(violation.severity, 1)
+
+    def test_similarity_check_team_returns_none_when_answers_match(self):
+        policy = CategoryRulePolicy("workload", "Workload", aim="similarity", max_categories=1)
+        self.assertIsNone(policy.check_team("Team 1", team("workload", 2, 2, 0)))
+
+    def test_diversity_check_team_uses_min_categories(self):
+        policy = CategoryRulePolicy("ethnicity", "Ethnicity", aim="diversity", min_categories=2)
+
+        violation = policy.check_team("Team 1", team("ethnicity", 1, 1, 1))
+        self.assertEqual(violation.severity, 1)
+        self.assertIsNone(policy.check_team("Team 2", team("ethnicity", 1, 2)))

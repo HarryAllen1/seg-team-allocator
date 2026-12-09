@@ -23,7 +23,7 @@ python3.12 -m venv venv
 source venv/bin/activate          # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed             # Adds sample users
+python manage.py seed             # Adds sample users, profiles and demo projects
 python manage.py runserver
 ```
 
@@ -53,7 +53,12 @@ Generated teams use unique adjective-animal combinations.
 To try the student view, log in as any of the sample users created by `seed`
 (for example `alice.ahmed`) with the password `Allocation123`.
 
-Run `python manage.py unseed` to delete all users again.
+The seed command creates 100 sample students with varied profile data, including
+gender, ethnicity, workload, commitment and C-scores (with some answers left
+blank), plus three projects in different states: an allocated group project, a
+second project with different allocation rules, and an unallocated project.
+Run `python manage.py unseed` to delete all users and their associated projects
+and teams.
 
 ## Tests
 
