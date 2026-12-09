@@ -34,12 +34,16 @@ Students can create their own account from the home page. Student accounts can
 view and update only their own profile; cohort import and allocation export are
 restricted to superusers and staff.
 
+Empty, undecodable, or first name/last name/email (for registrations file) or email/c-score (for marks file) column-missing files are rejected. Missing gender, ethnicity columns or a blank value is read as not provided. Students are matched by email address ignoring case and surrounding spaces. If a student isn’t in a marks file but is in the registrations file, they are still saved as a user. If a student isn’t in a registration file but is in a marks file, they are ignored.
+
 During import, a row is skipped, with its reason in ``SaveResult.skipped``, and the rest of
 the file is still saved, if its email:
 
 - belongs to a staff or superuser account (not ``User.is_student``), which a cohort file must never change, or
 - is not used by any account yet, but is already another account's username,
   which would clash with the new student's username.
+
+Skipped rows are listed on the upload page with their row number and reason.
 
 Superusers and staff can create projects from the Projects page. Students only
 see the projects they have been added to, and only students can be added as project
